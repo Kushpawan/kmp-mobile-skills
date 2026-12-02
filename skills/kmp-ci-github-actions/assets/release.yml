@@ -37,7 +37,7 @@ permissions:
   contents: read
 
 env:
-  JAVA_VERSION: '21'   # TODO: match ci.yml and the project's toolchain
+  JAVA_VERSION: '17'   # TODO: match ci.yml and the project's toolchain (17+ for Kotlin 2.5 and AGP 9.5)
 
 jobs:
   android:
@@ -105,7 +105,8 @@ jobs:
 
   ios:
     if: ${{ startsWith(github.ref, 'refs/tags/ios-v') || inputs.platform == 'ios' }}
-    runs-on: macos-latest
+    # TODO: same runner as ci.yml - xcode-27 for Kotlin 2.5.0, macos-26 for Kotlin 2.4.x.
+    runs-on: xcode-27
     environment: release
     timeout-minutes: 90
     steps:
@@ -123,7 +124,9 @@ jobs:
 
       - uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: '26.6'   # TODO: pin the exact Xcode the team ships App Store builds with
+          # TODO: pin the exact Xcode the team ships App Store builds with. It must match Kotlin:
+          # '27.0' for Kotlin 2.5.0, '26.4' for Kotlin 2.4.x. iOS 27 SDK builds need the UIScene lifecycle.
+          xcode-version: '27.0'
 
       # Xcode's build phase runs Gradle to build the Kotlin framework, so the JDK must be on PATH.
       - uses: actions/setup-java@v6

@@ -1,6 +1,6 @@
 ---
 name: kmp-build-failure-triage
-description: Use when a Kotlin Multiplatform build fails on Android or iOS — Gradle, KSP, Kotlin/Native link or Xcode errors such as "Undefined symbols for architecture arm64", "framework not found", "No such module", "Could not resolve" in commonMain, expect/actual mismatches, "Command PhaseScriptExecution failed", JAVA_HOME or sandbox errors in the Xcode run script, Kotlin daemon OutOfMemoryError, configuration cache problems, "Duplicate class", or R8 missing classes.
+description: Use when a Kotlin Multiplatform build fails on Android or iOS — Gradle, KSP, Kotlin/Native link or Xcode errors such as "Undefined symbols for architecture arm64", "framework not found", "No such module", "Could not resolve" in commonMain, expect/actual mismatches, "Command PhaseScriptExecution failed", JAVA_HOME or sandbox errors in the Xcode run script, a build broken by AGP 9, AGP 10 or Kotlin 2.5 ("cannot be cast to class BaseExtension", macosX64 target errors, Kotlin/Xcode mismatch), configuration cache problems, "Duplicate class", or R8 missing classes.
 license: Apache-2.0
 compatibility: Kotlin Multiplatform Gradle project. iOS steps need macOS with Xcode; Android steps need a JDK supported by the project's Android Gradle Plugin.
 metadata:
@@ -30,8 +30,13 @@ change that fixes iOS can break Android, and the reverse.
   `kmp-crash-triage`.
 - Nothing is failing yet and you only want to confirm a change builds on both platforms — use
   `kmp-build-check`.
-- Builds succeed but are slow — see the
-  [Kotlin/Native build performance skill](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-native-build-performance).
+- Builds succeed but are slow (Kotlin/Native compile or link) — JetBrains'
+  [`kotlin-tooling-native-build-performance`](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-native-build-performance).
+- A `[KOIN-…]` compile error from the Koin compiler plugin — the official
+  [`koin-diagnose`](https://github.com/InsertKoinIO/koin-skills/tree/main/skills/koin-diagnose) skill
+  (KMP wiring questions: `kmp-koin-di`).
+- Planning which Kotlin, Compose Multiplatform, AGP, Gradle, JDK and Xcode versions to move to — use
+  `kmp-toolchain-upgrade`. This skill fixes the build that broke.
 - Packaging, SPM and versioning problems after the framework exists — use
   `kmp-xcframework-distribution`. Swift API shape questions — use `kmp-swiftui-interop`.
 
@@ -48,7 +53,10 @@ grep -nE '^(kotlin|agp|android|compose|ksp|skie|kmmbridge|room|sqlite|ktor|corou
   gradle/libs.versions.toml
 grep distributionUrl gradle/wrapper/gradle-wrapper.properties
 cat gradle.properties                       # jvmargs, configuration cache, kotlin.native.* flags
-grep -rnE "iosArm64|iosSimulatorArm64|iosX64|androidTarget|androidLibrary|jvm\(" --include=*.gradle.kts . | head
+grep -rnE "iosArm64|iosSimulatorArm64|iosX64|macosX64|tvosX64|watchosX64|watchosArm32|androidTarget|androidLibrary|jvm\(" \
+  --include=*.gradle.kts . | head
+grep -rnE "com\.android\.(application|library|kotlin\.multiplatform\.library)" --include=*.gradle.kts --include=*.toml . | head
+grep -nE "android\.(newDsl|builtInKotlin|enableLegacyVariantApi)" gradle.properties   # AGP 9 opt-outs AGP 10 removes
 git log --oneline -5 && git diff --stat HEAD~1   # what changed right before it broke
 ```
 
@@ -111,6 +119,13 @@ Look the symptom up in the quick reference below; the full symptom → cause →
 layer, is in [references/error-catalog.md](references/error-catalog.md). Change one thing, re-run the
 smallest task, repeat.
 
+When the fix depends on a Kotlin or KMP API or DSL that may have changed (a renamed Gradle block, a
+removed compiler option), check the current kotlinlang.org docs rather than memory. If the user has
+the Kotlin docs MCP server (`https://mcp.kotlinlang.org/mcp`, bundled with JetBrains'
+[kotlin-agent-skills](https://github.com/Kotlin/kotlin-agent-skills) plugin) use it; otherwise read
+the page. Adding the server is the user's choice:
+`claude mcp add --transport http kotlinlang https://mcp.kotlinlang.org/mcp`.
+
 ### 5. Caches last, and only the one you suspect
 
 Do not open with `./gradlew clean`, deleting `~/.gradle`, `~/.konan` or DerivedData. Clear a cache
@@ -143,7 +158,15 @@ that must be removed later (a disabled cache, a pinned version, a suppressed che
 | expect/actual "has no actual" / "no corresponding expected" | Missing `actual` for one target, or package/signature mismatch |
 | Room works on Android, iOS crashes on first DB use | KSP compiler not added for every iOS target |
 | `Starting in Kotlin 2.0, the Compose Compiler Gradle plugin is required` | Apply `org.jetbrains.kotlin.plugin.compose` at the Kotlin version |
-| iOS build broke right after a Kotlin bump; Android fine | SKIE / KSP / Compose Multiplatform do not support that Kotlin version yet |
+| Compose compiler `StrongSkipping` / `IntrinsicRemember` flag or DSL property fails after a Kotlin bump | Error level in Kotlin 2.4.0, removed in 2.5.0 — both are on by default; delete the setting |
+| AGP 9: KMP module with `com.android.application` or `com.android.library` fails | KMP no longer works with those plugins; app entry point to its own module, shared code on `com.android.kotlin.multiplatform.library` |
+| `ClassCastException: ... cannot be cast to class BaseExtension` | A third-party Gradle plugin built on AGP's legacy extension types (AGP 10); upgrade that plugin |
+| Android host tests or `res/` resources silently missing after moving to the Android-KMP plugin | Both are opt-in: `withHostTest {}`, `androidResources { enable = true }` |
+| Kotlin 2.5: errors for `macosX64`, `tvosX64`, `watchosX64` or `watchosArm32` | Those targets are no longer supported; remove them (ask first for a published library) |
+| `Undefined symbols … _kfun:platform.darwin.NSObject#objc:…-impl` on a debug static framework | KT-90589, a Kotlin 2.5.0-Beta2 regression fixed in 2.5.0-RC; move to 2.5.0 final |
+| Kotlin 2.5 compile error about the JDK the compiler runs on | The compiler needs JDK 17; run Gradle on JDK 17+ |
+| `[KOIN-D001]` or another `[KOIN-…]` code | Koin compiler plugin graph check — `kmp-koin-di`, then `koin-diagnose` |
+| iOS build broke right after a Kotlin or Xcode change; Android fine | SKIE / KSP / Compose Multiplatform do not support that Kotlin yet, or Xcode does not match it (2.5.0 → Xcode 27.0; 2.4.x → 26.4) |
 | Run script: `JAVA_HOME is not set` / wrong Java version | Xcode does not load your shell profile |
 | Run script: `Sandbox: … deny(1) file-read-data` | User Script Sandboxing is on |
 | `OutOfMemoryError` / daemon disappeared during iOS link | `org.gradle.jvmargs` too small — the Kotlin/Native compiler runs in the Gradle daemon |
@@ -186,22 +209,33 @@ xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
 | Setting `org.gradle.java.home` to a personal path in the project's `gradle.properties` | Breaks every other machine and CI | Put it in `~/.gradle/gradle.properties`, or export `JAVA_HOME` in the run script |
 | Disabling the configuration cache or Kotlin/Native caches permanently | Slower builds forever for a one-off issue | Treat as a temporary workaround; record why |
 | Adding `OTHER_LDFLAGS` in the app for a library problem | Every consumer must repeat it | Fix in the library's package (`linkerSettings`) or Gradle config |
-| Removing `iosX64` to speed up builds | Intel-hosted simulators and CI lose the module | Keep it when anyone runs x86_64 simulators |
+| Removing `iosX64` without checking who uses it | Intel-hosted simulators and CI lose the module | Keep it only while someone runs x86_64 simulators and every dependency still publishes it (Compose Multiplatform 1.11+ and Room 3 do not) |
+| `android.enableLegacyVariantApi=true`, `android.newDsl=false` or `android.builtInKotlin=false` as the fix | AGP 10 removes these escape hatches; the build breaks again on upgrade | Temporary only; record it and plan the migration (AGP 9 migration skill) |
+| Switching Xcode or `xcode-select` to match Kotlin without asking | System setting; may break the user's other projects | Report the Kotlin/Xcode pairing; let the user change it |
 
 ## Related skills
 
 - `kmp-xcframework-distribution` — XCFramework, SPM `binaryTarget`, linker settings for consumers.
 - `kmp-swiftui-interop` — Swift-side API problems once the build is green.
 - `kmp-build-check` — the both-platform build and test matrix after the fix.
-- `kmp-gradle-version-catalog` — aligning Kotlin, Compose Multiplatform, AGP, KSP and SKIE versions.
+- `kmp-gradle-version-catalog` — catalog entries and version keys for the fix.
+- `kmp-toolchain-upgrade` — the Kotlin / Compose Multiplatform / AGP / Gradle / JDK / Xcode matrix and
+  upgrade order, when the failure is "we are on an unsupported combination".
+- `kmp-koin-di` — Koin wiring across KMP modules; official [`koin-diagnose`](https://github.com/InsertKoinIO/koin-skills/tree/main/skills/koin-diagnose)
+  for `[KOIN-…]` codes.
 - `kmp-expect-actual` — designing the platform split when an expect/actual error is really a design problem.
 - `kmp-crash-triage` — crashes that are not caused by build configuration.
 - `kmp-ci-github-actions` — failures that only happen on CI runners.
 - [Kotlin agent skills](https://github.com/Kotlin/kotlin-agent-skills) — including the
   [AGP 9 migration](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-agp9-migration)
-  and [Kotlin/Native build performance](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-native-build-performance) skills.
+  and [Kotlin/Native build performance](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-native-build-performance) skills,
+  and the Kotlin docs MCP server.
+- Google [`agp-9-upgrade`](https://github.com/android/skills/tree/main/build-system/agp/agp-9-upgrade) —
+  the pure-Android app module only; it does not support KMP modules.
 - [MobileBuildMCP](https://github.com/getsentry/MobileBuildMCP) (formerly XcodeBuildMCP) — structured
   Xcode build and simulator access for agents.
 - Docs: [KMP compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html),
+  [What's new in Kotlin 2.5.0](https://kotlinlang.org/docs/whatsnew25.html),
+  [AGP roadmap](https://developer.android.com/build/releases/gradle-plugin-roadmap),
   [Compose Multiplatform compatibility](https://kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html),
   [Kotlin/Native compilation time](https://kotlinlang.org/docs/native-improving-compilation-time.html).

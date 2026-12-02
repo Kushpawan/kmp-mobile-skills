@@ -12,6 +12,7 @@ How feature `:logic` modules reach Swift through one framework, and how to prove
 6. [Starting the DI graph from Swift](#6-starting-the-di-graph-from-swift)
 7. [Handing objects to Swift](#7-handing-objects-to-swift)
 8. [XCFramework output](#8-xcframework-output)
+9. [Swift export instead of a framework](#9-swift-export-instead-of-a-framework)
 
 ## 1. One framework per app
 
@@ -158,3 +159,21 @@ This registers `assembleXCFramework`, `assembleSharedDebugXCFramework` and
 `assembleSharedReleaseXCFramework`. Packaging and publishing are covered by
 `kmp-xcframework-distribution` in this repo; see also the
 [Kotlin native binaries guide](https://kotlinlang.org/docs/multiplatform/multiplatform-build-native-binaries.html).
+
+## 9. Swift export instead of a framework
+
+Everything above describes the Objective-C framework, which is still what most Xcode projects link.
+Kotlin 2.5.0 moves Swift export to Beta (needs Xcode 16+ and iOS 18+). It changes the module rules:
+
+| | Objective-C framework | Swift export |
+|---|---|---|
+| Configured by | `binaries.framework { baseName; export(...) }` | `kotlin { export { swift { moduleName = "Shared" } } }` |
+| What Swift sees | One module (`import Shared`) containing every exported module | One Swift module per exported Gradle module |
+| Exporting a dependency | `api(...)` **and** `export(...)` | `api(...)` only; exported automatically |
+| Name prefixes | `SharedNotesListViewModel` + `swift_name` | Kotlin packages kept; trim them with `rootPackage` |
+
+A new `:logic` module under Swift export is a new Swift module. Set its name once in its own build
+file (`export { swift { moduleName = "NotesLogic" } }`) so Swift call sites do not break later. Do
+not link a Swift export build and an Objective-C framework into the same Xcode target: that embeds
+two Kotlin runtimes. Which mode to use, and the Swift-side mappings, belong to `kmp-swiftui-interop`;
+the DSL is in the [Swift export docs](https://kotlinlang.org/docs/native-swift-export.html).

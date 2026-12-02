@@ -29,6 +29,12 @@ phrase, not the whole line.
 | Kotlin/Native warns it "Cannot infer a bundle ID" *(typical wording)* | No explicit bundle id | `binaryOption("bundleId", "com.example.app.SharedKit")` |
 | 401/403/404 downloading the binary in Xcode, works in a browser | Private host; Xcode has no credentials | `~/.netrc` or keychain for the host; test with `curl -fsIL --netrc` |
 | App launches, crashes with `Library not loaded: @rpath/SharedKit.framework` *(typical wording)* | Dynamic framework not embedded | Set the framework to Embed & Sign (or switch to static) |
+| Consumer fails to link symbols of a Swift package (Firebase, Google Maps) the Kotlin code imports | Framework uses `swiftPMDependencies`; the published manifest is a bare `binaryTarget` | Publish the `Package.swift` that `assemble<Name>XCFramework` generates next to the XCFramework |
+| `Undefined symbols`, `dyld: Symbol not found` or "Class … is implemented in both" with SwiftPM import | Dynamic Kotlin framework with SwiftPM import | `isStatic = true` (the Kotlin docs' general fix) |
+| Swift export package generation fails or omits imported Swift packages | Kotlin 2.5.0 cannot combine `swiftPackageIntegration` with `swiftPMDependencies` (KT-90005, planned for 2.5.20) | Objective-C XCFramework with the generated manifest until the project is on a Kotlin release with the fix |
+| SwiftUI previews crash with the generated Swift export package | KT-91412 | Editor → Canvas → Use Legacy Previews Execution, or make the package product dynamic |
+| Email from App Store Connect: `ITMS-91053: Missing API declaration` | Kotlin code or a dependency calls a required-reason API (for example `stat`, `fstat`, `mach_absolute_time`) | Embed `PrivacyInfo.xcprivacy` in the framework with the `apple-privacy-manifests` Gradle plugin |
+| Gradle error for `macosX64`, `tvosX64`, `watchosX64` or `watchosArm32` after moving to Kotlin 2.5.0 | These targets are errors in 2.5.0 | Remove them; Kotlin 2.5.0 also needs Xcode 27.0 |
 
 ## 2. Cache locations and safe resets
 

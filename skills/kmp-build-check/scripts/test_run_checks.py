@@ -655,6 +655,45 @@ class Detect(unittest.TestCase):
         self.assertTrue(any("nothing will check iosMain" in w for w in warnings))
         self.assertEqual([c["task"] for c in cfg["checks"]], ["compileCommonMainKotlinMetadata", "jvmTest"])
 
+    def test_should_never_propose_ios_x64_when_arm64_targets_exist(self):
+        tasks = {":shared:compileCommonMainKotlinMetadata", ":shared:linkDebugFrameworkIosX64",
+                 ":shared:linkDebugFrameworkIosSimulatorArm64", ":shared:iosX64Test", ":shared:iosSimulatorArm64Test"}
+        cfg, warnings = rc.detect_from_tasks(tasks)
+        proposed = [c["task"] for c in cfg["checks"]]
+        self.assertIn("linkDebugFrameworkIosSimulatorArm64", proposed)
+        self.assertIn("iosSimulatorArm64Test", proposed)
+        self.assertFalse(any("X64" in t for t in proposed), proposed)
+        self.assertTrue(any("iosX64" in w and "iosSimulatorArm64()" in w for w in warnings))
+
+    def test_should_prefer_the_arm64_device_link_when_no_simulator_target_exists(self):
+        cfg, _ = rc.detect_from_tasks({":shared:compileCommonMainKotlinMetadata", ":shared:linkDebugFrameworkIosX64",
+                                       ":shared:linkDebugFrameworkIosArm64"})
+        self.assertIn("linkDebugFrameworkIosArm64", [c["task"] for c in cfg["checks"]])
+
+    def test_should_warn_instead_of_checking_when_only_ios_x64_exists(self):
+        cfg, warnings = rc.detect_from_tasks({":shared:compileCommonMainKotlinMetadata",
+                                              ":shared:linkDebugFrameworkIosX64", ":shared:iosX64Test"})
+        self.assertEqual([c["task"] for c in cfg["checks"]], ["compileCommonMainKotlinMetadata"])
+        self.assertTrue(any("nothing will check iosMain" in w for w in warnings))
+        self.assertTrue(any("Xcode 27" in w for w in warnings))
+
+    def test_should_not_warn_about_ios_x64_when_no_x64_target_exists(self):
+        _, warnings = rc.detect_from_tasks(rc.parse_task_list(TASKS_OUTPUT))
+        self.assertFalse(any("iosX64" in w for w in warnings))
+
+    def test_should_not_propose_ios_x64_when_detecting_statically(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "settings.gradle.kts").write_text('include(":shared")\n')
+            (root / "shared").mkdir()
+            (root / "shared" / "build.gradle.kts").write_text(
+                "plugins {\n  alias(libs.plugins.kotlinMultiplatform)\n}\n"
+                "kotlin {\n  listOf(iosX64()).forEach { it.binaries.framework { baseName = \"Shared\" } }\n}\n")
+            cfg, warnings = rc.detect_static(root)
+        self.assertFalse(any("X64" in c["task"] for c in cfg["checks"]), cfg["checks"])
+        self.assertTrue(any("iosX64" in w and "Xcode 27" in w for w in warnings))
+        self.assertTrue(any("nothing will check iosMain" in w for w in warnings))
+
     def make_static_project(self, root: Path, host_tests=True):
         (root / "settings.gradle.kts").write_text('include(":composeApp")\ninclude(":shared")\n')
         # The root declares every plugin with `apply false`; it must not be read as an app module.

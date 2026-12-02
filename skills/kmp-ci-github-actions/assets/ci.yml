@@ -5,7 +5,11 @@
 # Layout:
 #   android - Linux: shared/common compile, Android host tests, lint, debug assemble, Kover
 #   ios     - macOS arm64: iOS framework link + iosSimulatorArm64Test
-#   ios-x64 - optional macOS Intel: iosX64Test, enabled by the repo variable RUN_IOS_X64=true
+# There is no x86_64 (iosX64) job: Compose Multiplatform 1.11+ removed the target and Xcode 27
+# runs only on Apple silicon.
+#
+# Toolchain (December 2026): JDK 17+ (Kotlin 2.5 compiler, AGP 9.5); the Gradle version comes from
+# the wrapper (AGP 9.5 needs 9.6.0+); Xcode must match Kotlin (2.5 -> 27.0, 2.4.x -> 26.4).
 #
 # No secrets are used here. Signing lives only in release.yml.
 
@@ -35,7 +39,8 @@ permissions:
 
 env:
   # TODO: match the project's JDK (kotlin { jvmToolchain(N) }, .java-version, or the team's IDE JDK).
-  JAVA_VERSION: '21'
+  # 17 is the minimum for the Kotlin 2.5 compiler and AGP 9.5.
+  JAVA_VERSION: '17'
 
 jobs:
   android:
@@ -96,15 +101,25 @@ jobs:
 
   ios:
     name: iOS (arm64 simulator)
-    runs-on: macos-latest   # arm64. Pin (e.g. macos-26) if a runner-image change breaks the build.
+    # TODO: pick the runner from the Kotlin version in gradle/libs.versions.toml.
+    #   Kotlin 2.5.0   -> xcode-27 (arm64; the only GitHub-hosted image with Xcode 27)
+    #   Kotlin 2.4.x   -> macos-26 (arm64; Xcode 26.x)
+    # Check the image's Xcode table in github.com/actions/runner-images before changing it.
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
       - uses: maxim-lobanov/setup-xcode@v1
         with:
-          # TODO: pin the Xcode version the team uses locally, e.g. '26.0'.
-          xcode-version: latest-stable
+          # TODO: the Xcode the Kotlin compatibility guide lists for the project's Kotlin version:
+          # '27.0' for Kotlin 2.5.0, '26.4' for Kotlin 2.4.x. Change it on purpose, never via latest-stable.
+          xcode-version: '27.0'
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          sw_vers -productVersion
 
       - uses: actions/setup-java@v6
         with:
@@ -116,7 +131,8 @@ jobs:
           cache-provider: basic
 
       # The Kotlin/Native toolchain (~/.konan) is downloaded per Kotlin version and is large.
-      # Key the cache on that version so a Kotlin bump starts a fresh entry.
+      # Key the cache on that version so a Kotlin bump starts a fresh entry. For slow links beyond
+      # this, see JetBrains' kotlin-tooling-native-build-performance skill.
       - name: Read Kotlin version
         id: kotlin
         run: |
@@ -148,56 +164,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-reports-ios
-          path: |
-            **/build/reports/tests/
-            **/build/test-results/
-          if-no-files-found: ignore
-          retention-days: 7
-
-  ios-x64:
-    name: iOS (x86_64 simulator)
-    # Only for teams that must ship or test x86_64 simulator slices (for example, a test farm of
-    # Intel Macs). Enable with a repository variable: Settings > Variables > RUN_IOS_X64 = true.
-    # GitHub has announced the end of Intel macOS runners after the macOS 15 image retires.
-    if: ${{ vars.RUN_IOS_X64 == 'true' }}
-    runs-on: macos-15-intel
-    timeout-minutes: 75
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: latest-stable
-
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-provider: basic
-
-      - name: Read Kotlin version
-        id: kotlin
-        run: |
-          version=$(sed -nE 's/^kotlin[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' gradle/libs.versions.toml | head -n 1)
-          echo "version=${version:-unknown}" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Kotlin/Native toolchain
-        uses: actions/cache@v6
-        with:
-          path: ~/.konan
-          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.kotlin.outputs.version }}
-
-      - name: Run iOS x86_64 simulator tests
-        run: ./gradlew --continue :shared:iosX64Test
-
-      - name: Upload test reports
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-reports-ios-x64
           path: |
             **/build/reports/tests/
             **/build/test-results/

@@ -1,8 +1,8 @@
 ---
 name: kmp-ci-github-actions
-description: Use when setting up, fixing or speeding up GitHub Actions CI for a Kotlin Multiplatform (Android + iOS) project - .github/workflows YAML, "add CI", macos-latest or macos-15-intel runners, iosSimulatorArm64Test in CI, ~/.konan re-downloading every run, setup-gradle caching, Xcode version selection, slow or expensive macOS jobs, test or Kover reports as artifacts, or a release workflow with signing secrets.
+description: Use when setting up, fixing or speeding up GitHub Actions CI for a Kotlin Multiplatform (Android + iOS) project - .github/workflows YAML, "add CI", macos-latest, macos-26 or xcode-27 runners, an old iosX64 or Intel macOS job, iosSimulatorArm64Test in CI, ~/.konan re-downloading every run, setup-gradle caching, Xcode or JDK version selection, slow or expensive macOS jobs, test or Kover reports as artifacts, or a release workflow with signing secrets.
 license: Apache-2.0
-compatibility: Kotlin Multiplatform Gradle project hosted on GitHub. iOS jobs use GitHub-hosted macOS runners. Versions verified October 2026.
+compatibility: Kotlin Multiplatform Gradle project hosted on GitHub. iOS jobs use GitHub-hosted Apple-silicon macOS runners. Runner images, Xcode pairs and action versions verified December 2026.
 metadata:
   category: release
   platforms: android, ios
@@ -21,7 +21,8 @@ separate release workflow behind a protected environment.
 - CI is slow: Kotlin/Native toolchain downloaded on every run, cold Gradle caches, macOS minutes
   burned on work Linux could do.
 - iOS compile or link errors only show up after merge.
-- Choosing runner labels, Xcode versions, or adding an x86_64 simulator job.
+- Choosing runner labels and the Xcode that matches the project's Kotlin version.
+- Removing a legacy x86_64 (`iosX64`, Intel macOS) job.
 - Adding a release workflow that signs and uploads both apps.
 
 ## When not to use
@@ -32,6 +33,10 @@ separate release workflow behind a protected environment.
   (this skill only runs those lanes).
 - Slow Kotlin/Native builds in general (local and CI): see the Kotlin native build performance
   skill linked below.
+- Bumping Kotlin, AGP, Gradle, Compose Multiplatform or Xcode: use `kmp-toolchain-upgrade`, then
+  come back to align the workflow.
+- Dependency vulnerability scanning, lockfiles, SBOMs and Dependabot: use `kmp-dependency-security`
+  (planned for v0.2.0). This skill's workflows build and test only.
 
 ## Step 0 — Read the project first
 
@@ -39,7 +44,7 @@ separate release workflow behind a protected environment.
 ls .github/workflows 2>/dev/null && cat .github/workflows/*.yml   # existing pipelines to extend, not replace
 ls .gitlab-ci.yml bitrise.yml .circleci 2>/dev/null               # pipeline being ported
 cat gradle/wrapper/gradle-wrapper.properties                       # Gradle version
-grep -nE '^(kotlin|agp|android-gradle|androidGradlePlugin|kover)' gradle/libs.versions.toml
+grep -nE '^(kotlin|agp|android-gradle|androidGradlePlugin|compose-multiplatform|kover)\b' gradle/libs.versions.toml
 grep -rnE "jvmToolchain|JvmTarget" --include='*.kts' . | head        # JDK the build expects
 cat .java-version .tool-versions 2>/dev/null
 grep -rnE "iosX64|iosArm64|iosSimulatorArm64" --include=build.gradle.kts . | head
@@ -48,9 +53,10 @@ find . -maxdepth 2 \( -name '*.xcodeproj' -o -name '*.xcworkspace' -o -name Gemf
 ./gradlew :shared:tasks --all | grep -iE 'test|lint|kover|link.*Framework' | head -40
 ```
 
-Record: module and task names, JDK version, iOS targets declared, whether Kover/detekt/ktlint are
-applied, the Xcode project path and scheme, and whether Fastlane exists. Use the real task names in
-every `run:` step.
+Record: module and task names, the Kotlin, AGP, Gradle and Compose Multiplatform versions, the JDK,
+iOS targets declared, whether Kover/detekt/ktlint are applied, the Xcode project path and scheme, and
+whether Fastlane exists. Use the real task names in every `run:` step. The Kotlin version picks the
+Xcode and the macOS runner (step 5).
 
 ## Workflow
 
@@ -59,8 +65,11 @@ every `run:` step.
 | Job | Runner | Runs | Why there |
 |---|---|---|---|
 | `android` | `ubuntu-latest` | `compileCommonMainKotlinMetadata`, Android host tests, lint, `assembleDebug`, Kover | Cheapest runner; Apple targets are skipped automatically on Linux |
-| `ios` | `macos-latest` (arm64) | `linkDebugFrameworkIosSimulatorArm64`, `iosSimulatorArm64Test`, optional `xcodebuild build` | Kotlin/Native for Apple targets needs macOS + Xcode |
-| `ios-x64` (optional) | `macos-15-intel` | `iosX64Test` | Only when x86_64 simulator slices must be tested |
+| `ios` | `xcode-27` for Kotlin 2.5; `macos-26` for Kotlin 2.4 (both arm64) | `linkDebugFrameworkIosSimulatorArm64`, `iosSimulatorArm64Test`, optional `xcodebuild build` | Kotlin/Native for Apple targets needs macOS + the matching Xcode |
+
+There is no x86_64 job. Compose Multiplatform 1.11+ removed `iosX64`, and Xcode 27 runs only on Apple
+silicon. If an older workflow has an `iosX64Test` job on `macos-15-intel`, delete it along with the
+`iosX64()` target.
 
 Run `android` and `ios` in parallel. Do not run Android work on macOS: macOS minutes cost more
 and the queue is longer.
@@ -74,9 +83,13 @@ names from Step 0. It already contains the pieces below; adjust rather than rewr
 
 ### 3. Java and Gradle
 
-- `actions/setup-java@v6` with `distribution: temurin` and the JDK the build expects — usually 17 or
-  21. Recent AGP and Gradle 9 need JDK 17 or newer. `java-version-file: .java-version` reads it
-  from the repo instead.
+- `actions/setup-java@v6` with `distribution: temurin` and the JDK the build expects. JDK 17 is the
+  floor: the Kotlin 2.5 compiler and AGP 9.5 both need it. Use 21 if the project's toolchain does.
+  `java-version-file: .java-version` reads it from the repo instead.
+- The Gradle **wrapper** decides the Gradle version, not the workflow. AGP 9.5 needs Gradle 9.6.0 or
+  newer; Kotlin 2.5.0 is tested with Gradle 8.14–9.8.1. Bump with
+  `./gradlew wrapper --gradle-version <version>` and commit the wrapper files. Do not set
+  `gradle-version:` on setup-gradle.
 - `gradle/actions/setup-gradle@v6` owns Gradle caching and validates the wrapper checksum. Do not
   also set `cache: gradle` on setup-java; two caches of the same directory waste time and quota.
 - **Cache provider (decide once per organisation).** In v6 the default `enhanced` provider is a
@@ -93,7 +106,9 @@ names from Step 0. It already contains the pieces below; adjust rather than rewr
 
 Kotlin/Native downloads its compiler and LLVM dependencies into `~/.konan` on first use — large,
 and slow to fetch. setup-gradle does not cache it. Cache it with `actions/cache@v6`, keyed on the
-Kotlin version read from the catalog plus runner OS and architecture:
+Kotlin version read from the catalog plus runner OS and architecture. JetBrains'
+[kotlin-tooling-native-build-performance](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-native-build-performance)
+skill covers the rest of a slow iOS job (link times, KSP on the native path, `transitiveExport`):
 
 ```yaml
 - name: Read Kotlin version
@@ -112,15 +127,24 @@ If the Kotlin version is not in `libs.versions.toml`, change the `sed` to read w
 
 ### 5. Xcode and runners
 
-- Select Xcode explicitly with `maxim-lobanov/setup-xcode@v1` (`xcode-version: latest-stable`, or a
-  pinned `'26.6'`). Pin in release workflows; the image's default Xcode moves without notice.
-- `macos-latest` is arm64 (currently macOS 26); `macos-15` and `macos-26` are arm64 too. Pin a
-  versioned label when an image change breaks the build.
-- Intel (x86_64): `macos-15-intel` is the standard-runner label; `-large` labels are paid larger
-  runners. GitHub has announced it stops supporting Intel macOS after the macOS 15 image retires
-  (announced for fall 2027). Plan the x86_64 job as temporary.
-- Check the [runner-images list](https://github.com/actions/runner-images) for current labels and
-  the Xcode versions each image carries.
+Each Kotlin release line supports one Xcode line, and GitHub ships Xcode 27 on its own image. Pick
+the runner from the Kotlin version:
+
+| Kotlin | Xcode ([compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html)) | Runner label | Xcode on that image (Nov 2026) |
+|---|---|---|---|
+| 2.5.0 | 27.0 | `xcode-27` (macOS 27, arm64) | 27.0, 27.1 (default), 27.2 |
+| 2.4.0–2.4.21 | 26.4 | `macos-26` = `macos-latest` (arm64) | 26.0.1–26.6 (default 26.6) |
+
+- Select Xcode explicitly with `maxim-lobanov/setup-xcode@v1` and pin the version the guide lists:
+  `'27.0'` for Kotlin 2.5, `'26.4'` for Kotlin 2.4. Move to a newer minor on purpose, after a green
+  run. The image default moves without notice.
+- `macos-latest`, `macos-26` and `macos-15` carry Xcode 26.x or older, never 27. Kotlin 2.5 on those
+  labels fails in Kotlin/Native, not in your code.
+- Xcode 27 runs only on Apple silicon. The `-intel` and `-large` macOS labels are x86_64 and carry
+  Xcode 26.x at most.
+- Image contents change every few weeks. Check the image's readme in
+  [actions/runner-images](https://github.com/actions/runner-images) (the "Xcode" table) before pinning.
+- Add a `xcodebuild -version` step so the log shows which Xcode ran.
 
 ### 6. Triggers, concurrency, path filters
 
@@ -180,15 +204,17 @@ variables become environment secrets; `tags:` selecting a macOS runner become `r
 | Need | Use |
 |---|---|
 | Checkout | `actions/checkout@v7` |
-| JDK | `actions/setup-java@v6` + `distribution: temurin` |
+| JDK | `actions/setup-java@v6` + `distribution: temurin`, 17 or newer |
+| Gradle version | the wrapper; 9.6.0+ for AGP 9.5 |
 | Gradle + cache | `gradle/actions/setup-gradle@v6` (`cache-provider: basic` or default `enhanced`) |
 | `~/.konan` | `actions/cache@v6`, key on Kotlin version + `runner.os` + `runner.arch` |
-| Xcode | `maxim-lobanov/setup-xcode@v1` |
+| Xcode | `maxim-lobanov/setup-xcode@v1`, pinned per Kotlin version (step 5) |
 | Reports | `actions/upload-artifact@v7`, `if: ${{ !cancelled() }}` |
 | Ruby + Fastlane | `ruby/setup-ruby@v1` with `bundler-cache: true` |
 | Linux | `ubuntu-latest` (x64) · `ubuntu-24.04-arm` (arm64) |
-| macOS arm64 | `macos-latest`, `macos-26`, `macos-15` |
-| macOS x86_64 | `macos-15-intel` (standard), `*-large` (paid) |
+| macOS arm64, Xcode 27 | `xcode-27` (`xcode-27-xlarge` paid) |
+| macOS arm64, Xcode 26.x | `macos-latest` = `macos-26`, `macos-15` |
+| macOS x86_64 | none for KMP iOS work: Xcode 27 is Apple silicon only |
 
 ## Verify
 
@@ -201,6 +227,7 @@ python3 -c 'import sys, yaml; [yaml.safe_load(open(f)) for f in sys.argv[1:]]; p
 actionlint                                       # if installed: schema, expressions, shellcheck of run steps
 ./gradlew help --task :shared:iosSimulatorArm64Test   # every task named in the YAML exists (repeat per task)
 grep -n "secrets\." .github/workflows/ci.yml     # expect no output: no secrets in PR CI
+grep -nE "iosX64|macos-[0-9]+-intel" .github/workflows/*.yml   # expect no output: no x86_64 jobs left
 ```
 
 Then push a branch and open a draft PR: confirm both jobs start, the iOS job restores `~/.konan` on
@@ -216,7 +243,11 @@ A workflow that only parses is `NOT RUN` for execution until a real run has been
 | `restore-keys` on the konan cache | Restores an old toolchain next to the new one; the entry keeps growing | Exact key only |
 | `cache: gradle` on setup-java **and** setup-gradle | Double caching of the same directory | Let setup-gradle own it |
 | One Gradle call per step | Configuration and daemon start-up repeated per step | One invocation with `--continue` |
-| `macos-latest` assumed to be Intel | It has been arm64 since 2024; x86_64 simulator testing belongs on an Intel runner | `iosSimulatorArm64Test` on arm64; `macos-15-intel` for x64 |
+| Kotlin 2.5 on `macos-latest` | That image has Xcode 26.x; Kotlin 2.5 needs Xcode 27 | `runs-on: xcode-27` + `xcode-version: '27.0'` |
+| Keeping an `iosX64Test` job on an Intel runner | CMP 1.11+ removed `iosX64`; Xcode 27 is Apple silicon only | Delete the job and the target; `iosSimulatorArm64Test` covers the simulator |
+| JDK 11 in `setup-java` | The Kotlin 2.5 compiler and AGP 9.5 need JDK 17 | `java-version: '17'` or newer |
+| Gradle wrapper older than 9.6.0 with AGP 9.5 | AGP refuses to configure | `./gradlew wrapper --gradle-version <9.6.0+>` and commit |
+| Adding a vulnerability scanner to this PR workflow ad hoc | Scanner, lockfile and SBOM choices are a separate decision | Use `kmp-dependency-security` |
 | Unpinned Xcode in release | The image default changes and the App Store build changes with it | Pin `xcode-version` |
 | Signing secrets in the PR workflow | Any workflow change in a PR can exfiltrate them | Separate release workflow + protected environment |
 | `paths-ignore` on a required check | Docs-only PRs stay blocked on a pending check | Unfiltered required workflow or in-job filtering |
@@ -231,6 +262,9 @@ A workflow that only parses is `NOT RUN` for execution until a real run has been
 - `kmp-build-failure-triage`, `kmp-flaky-test-triage` — when a CI run fails.
 - `kmp-test-coverage-backfill` — raising Kover numbers once reports are published.
 - `kmp-xcframework-distribution` — publishing a framework from CI.
+- `kmp-toolchain-upgrade` — the Kotlin / AGP / Gradle / Compose Multiplatform / Xcode upgrade plan
+  this workflow must follow.
+- `kmp-dependency-security` (planned for v0.2.0) — dependency scanning, lockfiles and SBOMs in CI.
 - External: [gradle/actions](https://github.com/gradle/actions) ·
   [actions/runner-images](https://github.com/actions/runner-images) ·
   [Kotlin native build performance skill](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-native-build-performance) ·
