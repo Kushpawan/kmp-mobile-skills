@@ -1,8 +1,8 @@
 ---
 name: kmp-room-database
-description: Use when adding, configuring or debugging Room in a Kotlin Multiplatform project — @Database, @Dao, @Entity in commonMain, RoomDatabaseConstructor, BundledSQLiteDriver, KSP per target, schema export, migrations, @AutoMigration — or on "Cannot find the associated RoomDatabaseConstructor", "_Impl does not exist", SQLITE_MISUSE or undefined _sqlite3_ symbols on iOS, a migration crash after an app update, or Flows that stop updating.
+description: Use when adding, configuring, upgrading or debugging Room in a Kotlin Multiplatform project — Room 3 (androidx.room3, room3 Gradle plugin, @ColumnTypeConverter, room3-paging), migrating from Room 2.8 (androidx.room) to Room 3, @Database, @Dao, @Entity in commonMain, RoomDatabaseConstructor, BundledSQLiteDriver, KSP per target, schema export, migrations — or on "Cannot find the associated RoomDatabaseConstructor", "_Impl does not exist", SQLITE_MISUSE or undefined _sqlite3_ symbols on iOS, a migration crash after an app update, or Flows that stop updating.
 license: Apache-2.0
-compatibility: Kotlin Multiplatform project (Android + iOS) with Room 2.7+ (androidx.room) or Room 3.x (androidx.room3) and KSP. iOS steps need macOS with Xcode.
+compatibility: Kotlin Multiplatform project (Android + iOS) with Room 3.x (androidx.room3) or Room 2.7/2.8 (androidx.room) and KSP. iOS steps need macOS with Xcode.
 metadata:
   category: data
   platforms: android, ios
@@ -10,24 +10,24 @@ metadata:
 
 # Room in Kotlin Multiplatform
 
-Entities, DAOs and the `@Database` class live in `commonMain`; only the file path is platform code.
-Most Room KMP failures compile cleanly and crash at runtime on one platform — a missing KSP target,
-the wrong SQLite on the iOS link line, a missing migration. So this skill checks the build wiring as
-carefully as the Kotlin.
+Room 3 (`androidx.room3`, stable since 3.0.0 on 1 Jul 2026) is the default for new KMP code; Room
+2.8 (`androidx.room`) is what existing projects migrate from. Entities, DAOs and the `@Database`
+class live in `commonMain`; only the file path is platform code. Most Room KMP failures compile
+cleanly and crash at runtime on one platform — a missing KSP target, the wrong SQLite on the iOS
+link line, a missing migration — so check the build wiring as carefully as the Kotlin.
 
 ## When to use
 
-- Adding Room to a KMP module, or adding entities, DAOs or a migration.
-- A Room error: `Cannot find the associated androidx.room.RoomDatabaseConstructor for ... Is Room
-  annotation processor correctly configured?` (iOS), `Cannot find implementation for ... _Impl does
-  not exist` (Android), `SQLITE_MISUSE`, `Undefined symbols ... _sqlite3_...`, `Migration didn't
-  properly handle`, `A migration from N to M was required but not found`.
-- A DAO `Flow` that does not emit after writes.
+- Adding Room to a KMP module, or adding entities, DAOs, converters or a migration.
+- Moving a KMP project from Room 2.8 to Room 3.
+- `Cannot find the associated ...RoomDatabaseConstructor` (iOS), `... _Impl does not exist`
+  (Android), `SQLITE_MISUSE`, `Undefined symbols ... _sqlite3_...`, `Migration didn't properly
+  handle`, `A migration from N to M was required but not found`, or a DAO `Flow` that stops emitting.
 
 ## When not to use
 
 - The project uses **SQLDelight** — follow SQLDelight (<https://sqldelight.github.io/sqldelight/>);
-  do not add Room beside it. The iOS SQLite linking rules in [references/ios-sqlite-linking.md](references/ios-sqlite-linking.md) still apply.
+  do not add Room beside it. The iOS linking rules in [references/ios-sqlite-linking.md](references/ios-sqlite-linking.md) still apply.
 - Key-value settings — DataStore or multiplatform-settings.
 - Tokens and secrets — **kmp-secure-storage**. Never store a token in a plain Room table.
 - Repository, caching and sync design — **kmp-data-layer**.
@@ -36,21 +36,19 @@ carefully as the Kotlin.
 
 ```bash
 grep -nE "room|sqlite|ksp|sqldelight" gradle/libs.versions.toml
-grep -rnE "ksp(Android|Ios|CommonMainMetadata)|room3? *\{|linkerOpts|lsqlite3" --include=*.gradle.kts .
+grep -rnE "ksp(Android|Ios|Jvm|CommonMainMetadata)|room3? *\{|linkerOpts|lsqlite3" --include=*.gradle.kts .
 grep -rnE "ios(Arm64|SimulatorArm64|X64)\(\)|jvm\(\)|androidTarget|androidLibrary" --include=*.gradle.kts .
-grep -rnE "@Database|RoomDatabaseConstructor|setDriver|setQueryCoroutineContext" --include=*.kt .
+grep -rnE "import androidx\.room3?\.|@Database|setDriver|TypeConverter" --include=*.kt . | head -40
 ```
 
 | Finding | Then |
 |---|---|
-| `androidx.room:*`, plugin `androidx.room`, `room { }` | Room 2.x. Examples below are written for it. |
-| `androidx.room3:*`, plugin `androidx.room3`, `room3 { }`, imports `androidx.room3.*` | Room 3.x: same shape, new package names; DAO functions must be `suspend` or return `Flow`; a driver is mandatory. |
+| `androidx.room3:*`, plugin `androidx.room3`, `room3 { }` | Room 3. Follow the workflow below. |
+| `androidx.room:*`, plugin `androidx.room`, `room { }` | Room 2.x. **Stay on it** unless the user asks to upgrade — never as a side effect of another task. Room 2 names: [references/migrating-from-room2.md](references/migrating-from-room2.md) §5; the upgrade itself: the rest of that file. |
+| No Room, no SQLDelight | New database: Room 3. |
 | SQLDelight | Stop; see **When not to use**. |
-| Existing driver | Keep it. Switching `NativeSQLiteDriver` ↔ `BundledSQLiteDriver` changes the iOS link rules. |
-| Declared targets | Each one needs a KSP line (step 2). |
-| Existing `@Database` | Add to it. One database per app unless you have a reason. |
-
-Do not upgrade Room's major version as a side effect of another task.
+| `iosX64()` declared | Room 3 and `androidx.sqlite` 2.7+ publish no `iosx64` artifacts (Google Maven index). Drop the target before using Room 3. |
+| Existing `@Database` | Add to it. One database per app unless there is a reason. |
 
 ## Workflow
 
@@ -58,47 +56,52 @@ Do not upgrade Room's major version as a side effect of another task.
 
 ```toml
 # gradle/libs.versions.toml — keep versions the catalog already pins
+[versions]
+room3 = "3.0.3"            # latest stable on 3 Dec 2026; 3.1.0 is alpha
+sqlite = "2.7.1"
+ksp = "..."                # a KSP release built for the project's Kotlin version
+
 [libraries]
-androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
-androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+androidx-room3-runtime = { module = "androidx.room3:room3-runtime", version.ref = "room3" }
+androidx-room3-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room3" }
 androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
 
 [plugins]
-ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }     # a KSP release built for your Kotlin version
-androidx-room = { id = "androidx.room", version.ref = "room" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+androidx-room3 = { id = "androidx.room3", version.ref = "room3" }
 ```
 
 ```kotlin
 // shared/build.gradle.kts
 plugins {
     alias(libs.plugins.ksp)
-    alias(libs.plugins.androidx.room)
+    alias(libs.plugins.androidx.room3)
 }
 
 kotlin {
     // keep the project's existing target declarations
-    sourceSets {
-        commonMain.dependencies {
-            implementation(libs.androidx.room.runtime)
-            implementation(libs.androidx.sqlite.bundled)
-        }
+    sourceSets.commonMain.dependencies {
+        implementation(libs.androidx.room3.runtime)
+        implementation(libs.androidx.sqlite.bundled)
     }
 }
 
-room {
+room3 {
     schemaDirectory("$projectDir/schemas")      // required by the plugin; commit this directory
 }
 ```
+
+KSP only — Room 3 has no KAPT or Java annotation-processor path. The extension is `room3 { }`
+(the plugin registers `room3`), although one snippet on Google's KMP setup page still shows `room { }`.
 
 ### 2. KSP for every target
 
 ```kotlin
 // shared/build.gradle.kts — top-level dependencies block, one line per declared target
 dependencies {
-    add("kspAndroid", libs.androidx.room.compiler)
-    add("kspIosArm64", libs.androidx.room.compiler)
-    add("kspIosSimulatorArm64", libs.androidx.room.compiler)
-    add("kspIosX64", libs.androidx.room.compiler)        // only if iosX64() is declared
+    add("kspAndroid", libs.androidx.room3.compiler)
+    add("kspIosArm64", libs.androidx.room3.compiler)
+    add("kspIosSimulatorArm64", libs.androidx.room3.compiler)
     // add("kspJvm", ...) for a jvm() target, and so on
 }
 ```
@@ -108,77 +111,66 @@ iOS throws `Cannot find the associated RoomDatabaseConstructor`, Android throws
 `Cannot find implementation for ...`. Do not add the compiler to `kspCommonMainMetadata` — the
 generated `actual` objects belong to each platform compilation.
 
-Done when the two lists match:
+Done when every declared target has its line: compare `grep -oE "(ios(Arm64|SimulatorArm64)|jvm)\(\)" shared/build.gradle.kts` with `grep -o "\"ksp[A-Za-z]*\"" shared/build.gradle.kts`.
 
-```bash
-grep -oE "ios(Arm64|SimulatorArm64|X64)\(\)" shared/build.gradle.kts | sort -u
-grep -oE "\"ksp(Android|IosArm64|IosSimulatorArm64|IosX64|Jvm)\"" shared/build.gradle.kts | sort -u
-```
-
-### 3. Entities and DAOs — `commonMain`
+### 3. Entities, DAOs and converters — `commonMain`
 
 ```kotlin
-// commonMain — articles/data/local/ArticleEntity.kt
-@Entity(tableName = "articles")
-data class ArticleEntity(
+// commonMain — notes/data/local/NoteEntity.kt  (all Room imports come from androidx.room3.*)
+@Entity(tableName = "notes")
+data class NoteEntity(
     @PrimaryKey val id: String,
     val title: String,
     val body: String,
     @ColumnInfo(name = "updated_at") val updatedAtEpochMillis: Long,
-    @ColumnInfo(name = "is_bookmarked", defaultValue = "0") val isBookmarked: Boolean = false,
+    @ColumnInfo(name = "is_pinned", defaultValue = "0") val isPinned: Boolean = false,
 )
-```
 
-```kotlin
-// commonMain — articles/data/local/ArticleDao.kt
+// commonMain — notes/data/local/NoteDao.kt
 @Dao
-abstract class ArticleDao {
-    @Query("SELECT * FROM articles ORDER BY updated_at DESC")
-    abstract fun observeAll(): Flow<List<ArticleEntity>>
-
-    @Query("SELECT * FROM articles WHERE id = :id")
-    abstract suspend fun findById(id: String): ArticleEntity?
+abstract class NoteDao {
+    @Query("SELECT * FROM notes ORDER BY updated_at DESC")
+    abstract fun observeAll(): Flow<List<NoteEntity>>
 
     @Upsert
-    abstract suspend fun upsertAll(articles: List<ArticleEntity>)
+    abstract suspend fun upsertAll(notes: List<NoteEntity>)
 
-    @Query("DELETE FROM articles")
+    @Query("DELETE FROM notes")
     abstract suspend fun deleteAll()
 
-    /** One transaction, so observers never see the empty table between the two statements. */
-    @Transaction
-    open suspend fun replaceAll(articles: List<ArticleEntity>) {
+    @Transaction // one transaction: observers never see the empty table in between
+    open suspend fun replaceAll(notes: List<NoteEntity>) {
         deleteAll()
-        upsertAll(articles)
+        upsertAll(notes)
     }
 }
 ```
 
-- Every DAO function in common code is `suspend` or returns `Flow`. Blocking DAO functions, `LiveData`
-  and RxJava types are Android-only.
-- Give every non-null column you add later a `defaultValue`, or the migration cannot fill old rows.
-- Entities are storage types. Map them to domain models in the repository (**kmp-data-layer**).
+- Every DAO function is `suspend` or returns `Flow` (or a type a registered DAO return type
+  converter produces). Blocking DAO functions do not exist in Room 3.
+- Give every non-null column added later a `defaultValue`, or the migration cannot fill old rows.
+- Entities are storage types; map them to domain models in the repository (**kmp-data-layer**).
+- Custom column types: `@ColumnTypeConverter` functions (renamed from `@TypeConverter` in 3.0.0-rc01),
+  registered with `@ColumnTypeConverters(...)` on the `@Database`; runtime instances use
+  `@ProvidedColumnTypeConverter` + `builder.addColumnTypeConverter(...)`.
 
 ### 4. Database and constructor — `commonMain`
 
 ```kotlin
 // commonMain — core/database/AppDatabase.kt
-@Database(entities = [ArticleEntity::class], version = 1, exportSchema = true)
+@Database(entities = [NoteEntity::class], version = 1, exportSchema = true)
 @ConstructedBy(AppDatabaseConstructor::class)
 abstract class AppDatabase : RoomDatabase() {
-    abstract fun articleDao(): ArticleDao
+    abstract fun noteDao(): NoteDao
 }
 
-// Room's KSP processor generates the `actual` object for each target.
+// Room's KSP processor generates the `actual` per target; the suppression silences the IDE warning.
 @Suppress("KotlinNoActualForExpect")
 expect object AppDatabaseConstructor : RoomDatabaseConstructor<AppDatabase> {
     override fun initialize(): AppDatabase
 }
-
 internal const val DATABASE_NAME = "app.db"
 ```
-
-The IDE may flag the `expect` object as having no `actual`; the suppression is the documented fix.
 
 ### 5. Platform builders — the only platform code
 
@@ -186,12 +178,9 @@ The IDE may flag the `expect` object as having no `actual`; the suppression is t
 // androidMain — core/database/DatabaseBuilder.android.kt
 fun databaseBuilder(context: Context): RoomDatabase.Builder<AppDatabase> {
     val appContext = context.applicationContext
-    val dbFile = appContext.getDatabasePath(DATABASE_NAME)
-    return Room.databaseBuilder<AppDatabase>(context = appContext, name = dbFile.absolutePath)
+    return Room.databaseBuilder<AppDatabase>(appContext, appContext.getDatabasePath(DATABASE_NAME).absolutePath)
 }
-```
 
-```kotlin
 // iosMain — core/database/DatabaseBuilder.ios.kt
 fun databaseBuilder(): RoomDatabase.Builder<AppDatabase> =
     Room.databaseBuilder<AppDatabase>(name = documentDirectory() + "/$DATABASE_NAME")
@@ -209,12 +198,10 @@ private fun documentDirectory(): String {
 }
 ```
 
-- `NSHomeDirectory()` itself is not writable — use a directory inside it. `Library/Caches` and
-  `tmp` can be purged by the OS; never put a source-of-truth database there.
-- `NSApplicationSupportDirectory` keeps the file out of the user-visible Documents folder; pass
-  `create = true`, because it does not exist on first launch.
+Never use the `NSHomeDirectory()` root (not writable), `Library/Caches` or `tmp` (purged by the OS).
+`NSApplicationSupportDirectory` also works and stays out of the Files app; pass `create = true` for it.
 
-### 6. Build once, in common code
+### 6. Build once, in common code — the driver is mandatory
 
 ```kotlin
 // commonMain — core/database/AppDatabaseFactory.kt
@@ -224,109 +211,96 @@ import kotlinx.coroutines.IO                     // Dispatchers.IO is an extensi
 
 fun createAppDatabase(builder: RoomDatabase.Builder<AppDatabase>): AppDatabase =
     builder
-        .setDriver(BundledSQLiteDriver())         // same SQLite version on every platform
-        .setQueryCoroutineContext(Dispatchers.IO)
+        .setDriver(BundledSQLiteDriver())         // Room 3 cannot build without a SQLiteDriver
+        .setQueryCoroutineContext(Dispatchers.IO) // the default; set it to make the choice visible
         .addMigrations(*AppMigrations.ALL)
         .build()
 ```
 
-Provide it as a singleton — **one instance per database file per process**. Room's invalidation
+Provide it as a singleton — **one instance per database file per process**. The invalidation
 tracker only sees writes made through the same `RoomDatabase` instance, so a second instance makes
-`Flow`s miss changes. With Koin:
+`Flow`s miss changes. With Koin: bind `databaseBuilder(...)` per platform, then
+`single { createAppDatabase(get()) }` and `single { get<AppDatabase>().noteDao() }` in common code
+(**kmp-koin-di**).
 
-```kotlin
-// androidMain:  single { databaseBuilder(androidContext()) }
-// iosMain:      single { databaseBuilder() }
-// commonMain:
-val databaseModule = module {
-    single { createAppDatabase(builder = get()) }
-    single { get<AppDatabase>().articleDao() }
-}
-```
+Minified Android builds need `-keep class * extends androidx.room3.RoomDatabase { <init>(); }`.
 
-### 7. iOS linking — pick the driver, then follow its rule
+### 7. iOS linking — keep the project's driver, then follow its rule
 
-| Driver | `-lsqlite3` | Why |
-|---|---|---|
-| `BundledSQLiteDriver` (recommended) | **Do not add it** | The driver ships its own SQLite. Adding the system library puts two providers of every `sqlite3_*` symbol on the link line. |
-| `NativeSQLiteDriver` | **Required** on every binary, tests included: `binaries.all { linkerOpts("-lsqlite3") }` | Without it: `Undefined symbols ... _sqlite3_...`. |
+- `BundledSQLiteDriver` (recommended): **never add `-lsqlite3`** — the driver ships its own SQLite,
+  and the system library would put two providers of every `sqlite3_*` symbol on the link line.
+- `NativeSQLiteDriver` (`iosMain` only): `-lsqlite3` is **required** on every binary, tests
+  included — `binaries.all { linkerOpts("-lsqlite3") }` — or the link fails with `Undefined symbols ... _sqlite3_...`.
 
-Observed with the bundled driver: a large static iOS framework shipped without the bundled SQLite
-because `-lsqlite3` was also on the link line, iOS fell back to the system library, and the app
-crashed with `SQLITE_MISUSE` on iOS 26. Diagnosis, verification with `nm`, and where `-lsqlite3`
-sneaks in: [references/ios-sqlite-linking.md](references/ios-sqlite-linking.md).
+Observed: a large static iOS framework with the bundled driver plus `-lsqlite3` shipped without
+the bundled SQLite and crashed with `SQLITE_MISUSE` on iOS 26. Diagnosis, `nm` checks and where
+`-lsqlite3` sneaks in: [references/ios-sqlite-linking.md](references/ios-sqlite-linking.md).
 
-### 8. Migrations — from the first release on
+### 8. Observing changes
 
-Once a build ships, every schema change bumps `version` and comes with a migration.
+- DAO `Flow` queries re-emit when a table they read changes. For anything else,
+  `database.invalidationTracker.createFlow("notes")` emits the changed table names (pass
+  `emitInitialState = false` to skip the first emission); `InvalidationTracker.Observer` is gone.
+- Paging: add `room3-paging` and register `@DaoReturnTypeConverters(PagingSourceDaoReturnTypeConverter::class)`
+  on the `@Dao` (or `@Database`) before a DAO function may return `PagingSource`.
 
-```kotlin
-@Database(
-    entities = [ArticleEntity::class],
-    version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],   // e.g. a column with a defaultValue was added
-)
-```
+### 9. Migrations — from the first release on
+
+Once a build ships, every schema change bumps `version` and comes with a migration — for an added
+column with a `defaultValue`, `version = 2, autoMigrations = [AutoMigration(from = 1, to = 2)]`.
 
 - Auto-migrations need the exported JSON for **both** versions in `schemas/` — commit it.
-- Renames and deletions need an `AutoMigrationSpec` (`@RenameColumn`, `@DeleteColumn`, `@RenameTable`,
-  `@DeleteTable`); anything else gets a manual `Migration`.
+- Renames and deletions need an `AutoMigrationSpec` (`@RenameColumn`, `@DeleteColumn`,
+  `@RenameTable`, `@DeleteTable`); anything else gets a manual `Migration`, whose `migrate` is a
+  `suspend fun` taking a `SQLiteConnection` in Room 3.
 - `fallbackToDestructiveMigration(dropAllTables = true)` deletes user data. Use it only for a pure
   cache that can be refetched — never for a table holding unsynced writes.
 
-Manual migrations, specs, Room 3 differences and migration tests:
-[references/migrations-and-testing.md](references/migrations-and-testing.md).
+Specs, manual migrations and migration tests: [references/migrations-and-testing.md](references/migrations-and-testing.md).
 
-### 9. Transactions
+### 10. Transactions
 
-| Scope | API (Room 2.7+, common code) |
+| Scope | API (common code) |
 |---|---|
 | Inside one DAO | `@Transaction open suspend fun` in an abstract-class DAO (step 3) |
-| Across DAOs, write | `database.useWriterConnection { it.immediateTransaction { articleDao.deleteAll(); tagDao.upsertAll(tags) } }` |
-| Consistent multi-query read | `database.useReaderConnection { it.deferredTransaction { ... } }` |
-| Room 3.x | also `database.withWriteTransaction { ... }` |
+| Across DAOs, write | `database.withWriteTransaction { noteDao.deleteAll(); tagDao.upsertAll(tags) }` (IMMEDIATE) |
+| Consistent multi-query read | `database.withReadTransaction { ... }` (DEFERRED) |
+| Raw connection | `database.useWriterConnection { it.immediateTransaction { ... } }` / `useReaderConnection { it.deferredTransaction { ... } }` |
 
-`withTransaction { }` from `room-ktx` is Android-only; it does not compile in `commonMain`.
-`useReaderConnection` allows only `deferredTransaction`; immediate or exclusive throws.
+Room 2's `runInTransaction` / `withTransaction` do not exist in Room 3. Reader connections allow
+only deferred transactions.
 
-### 10. Tests
+### 11. Tests
 
 - **Repository and ViewModel tests:** fake the data source behind an interface — no database.
-- **DAO and migration tests:** a real in-memory database with the bundled driver:
+- **DAO tests:** a real in-memory database — `Room.inMemoryDatabaseBuilder<AppDatabase>()
+  .setDriver(BundledSQLiteDriver()).build()` (Room 3 builders need no `Context`) — run in `iosTest`,
+  and `jvmTest` if there is a `jvm()` target. Close it in `@AfterTest`.
 
-```kotlin
-// iosTest (and jvmTest if the project has a jvm() target)
-fun inMemoryDatabase(): AppDatabase =
-    Room.inMemoryDatabaseBuilder<AppDatabase>()
-        .setDriver(BundledSQLiteDriver())
-        .build()
+A `@Database` declared only in test sources needs its own KSP
+test configuration (for example `kspIosSimulatorArm64Test`). DAO test template and
+`MigrationTestHelper` for Android, JVM and iOS: [references/migrations-and-testing.md](references/migrations-and-testing.md).
 
-// Android instrumented test (androidInstrumentedTest / androidTest)
-fun inMemoryDatabase(context: Context): AppDatabase =
-    Room.inMemoryDatabaseBuilder<AppDatabase>(context)
-        .setDriver(BundledSQLiteDriver())
-        .build()
-```
+## Migrating from Room 2.8
 
-Android host unit tests have no `Context`; Google recommends JVM tests through Room KMP over
-Robolectric. Close the database in `@AfterTest`. A `@Database` declared only in test sources needs
-its own KSP test configuration (for example `kspIosSimulatorArm64Test`). Full DAO test template:
-[references/migrations-and-testing.md](references/migrations-and-testing.md).
+Google's 3.0.0 notes: for a project already on Room KMP, migrating "mostly involves updating import
+references"; an Android-only Room project follows the Room KMP migration path first. Package,
+coordinates, plugin, converter annotations, driver, suspend migrations and DAO return type
+converters all change. Change table, order of work, and Room 2.8 setup for projects that stay:
+[references/migrating-from-room2.md](references/migrating-from-room2.md).
 
 ## Quick reference
 
 | Item | Rule |
 |---|---|
-| Location | Entities, DAOs, `@Database`, `expect object ...Constructor` in `commonMain` |
-| Platform code | Only `databaseBuilder(...)`: Android `getDatabasePath`, iOS Documents or Application Support |
-| KSP | `kspAndroid` + one `kspIos…` per iOS target (+ `kspJvm`, …); never `kspCommonMainMetadata` |
-| Driver | `BundledSQLiteDriver`; `setQueryCoroutineContext(Dispatchers.IO)` with `import kotlinx.coroutines.IO` |
-| DAO shape | `suspend` or `Flow` only |
-| Instance | One per file per process (DI `single`) |
-| Schemas | `room { schemaDirectory("$projectDir/schemas") }`, committed |
-| Migrations | Every shipped schema change; auto-migration where possible |
+| Coordinates | `androidx.room3:room3-runtime`, `ksp` `androidx.room3:room3-compiler`, `androidx.sqlite:sqlite-bundled` |
+| Plugin | `androidx.room3`, `room3 { schemaDirectory("$projectDir/schemas") }`, committed |
+| KSP | `kspAndroid` + one `kspIos…` per iOS target (+ `kspJvm`, …); never `kspCommonMainMetadata`; no KAPT |
+| Driver | Mandatory. `BundledSQLiteDriver`; `Dispatchers.IO` with `import kotlinx.coroutines.IO` |
+| DAO shape | `suspend` or `Flow` (or a registered DAO return type) |
+| Converters | `@ColumnTypeConverter` + `@ColumnTypeConverters`; Paging via `room3-paging` converter |
 | iOS linker | Bundled: no `-lsqlite3`. Native: `-lsqlite3` on all binaries |
-| Cross-DAO transaction | `useWriterConnection { it.immediateTransaction { } }` |
+| Targets | No `iosX64` artifacts in Room 3; `watchosArm32` dropped in 3.1.0-alpha04 |
 
 ## Verify
 
@@ -335,42 +309,41 @@ database opens on iOS — run the iOS tests or the app.
 
 ```bash
 ./gradlew :shared:tasks --all | grep -iE "^ksp"          # one KSP task per target exists
-./gradlew :shared:iosSimulatorArm64Test                  # DAO tests on Kotlin/Native
-./gradlew :shared:allTests
+./gradlew :shared:allTests                               # includes iosSimulatorArm64Test (DAO tests on Kotlin/Native)
 ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64    # framework links (undefined _sqlite3_ symbols show here)
-./gradlew :composeApp:assembleDebug
+./gradlew :composeApp:assembleDebug                      # or the project's Android app module
 find shared/schemas -name "*.json" | sort                # one JSON per version, committed
 grep -n "lsqlite3" shared/build.gradle.kts               # must be empty with BundledSQLiteDriver
+grep -rn "import androidx\.room\." --include=*.kt .      # after a Room 3 migration: must be empty
 ```
 
-Then open the database once on a real iOS device or simulator (any screen that reads it). If the
-project has an iOS UI test or smoke test, run it.
+Then open the database once on an iOS simulator or device (any screen that reads it). After a
+Room 2 to 3 migration, also install the last Room 2 build, create data, upgrade to the new build
+and confirm the data is still there.
 
 ## Common mistakes
 
 | Mistake | Why it bites | Fix |
 |---|---|---|
 | KSP line missing for one target | Compiles; crashes on first database access on that platform | One `ksp<Target>` per declared target |
-| Room compiler on `kspCommonMainMetadata` | Duplicate or misplaced generated code | Platform KSP configurations only |
+| Room compiler on `kspCommonMainMetadata`, or KAPT | Misplaced generated code; Room 3 has no KAPT path | Platform KSP configurations only |
+| `room { }` with the `androidx.room3` plugin | Unknown extension; schemas not configured | `room3 { schemaDirectory(...) }` |
+| No `setDriver(...)` | Room 3 cannot build a database without a `SQLiteDriver` | `setDriver(BundledSQLiteDriver())` |
+| Mixed `androidx.room` and `androidx.room3` imports | They are separate libraries (different package, group and artifacts); a half-moved database does not compile or misbehaves | Move every import in the module in one change |
+| `@TypeConverter` / `@TypeConverters` in Room 3 code | Renamed in 3.0.0-rc01 | `@ColumnTypeConverter` / `@ColumnTypeConverters` |
+| DAO returns `PagingSource` with no converter registered | Room 3 no longer special-cases Paging | `room3-paging` + `@DaoReturnTypeConverters(PagingSourceDaoReturnTypeConverter::class)` |
+| `iosX64()` kept while moving to Room 3 | No `iosx64` artifacts; dependency resolution fails | Remove the target |
 | `-lsqlite3` with `BundledSQLiteDriver` | Two SQLite providers; observed: bundled copy dropped, `SQLITE_MISUSE` on iOS | Remove it; verify with `nm` |
-| `NativeSQLiteDriver` without `-lsqlite3` on test binaries | Framework links, `iosSimulatorArm64Test` fails with undefined symbols | `binaries.all { linkerOpts("-lsqlite3") }` |
-| Database under `NSHomeDirectory()` root or `Caches` | Not writable, or purged by the OS | Documents or Application Support |
-| Two `RoomDatabase` instances on one file | `Flow`s miss writes from the other instance | DI `single` |
-| `Dispatchers.IO` unresolved in `commonMain` | It is an extension property outside the JVM | `import kotlinx.coroutines.IO` |
-| Schema change without version bump or migration | `Room cannot verify the data integrity` or `A migration from N to M was required but not found` at open after an update | Bump `version`, add an auto or manual migration |
-| `schemas/` not committed | Auto-migrations cannot be generated on CI or a teammate's machine | Commit the JSON files |
-| New non-null column without `defaultValue` | Migration cannot fill existing rows | `@ColumnInfo(defaultValue = ...)` or nullable |
-| `fallbackToDestructiveMigration` on user data | Silent data loss after an update | Only for refetchable caches |
-| `withTransaction` in common code | Android-only API | `useWriterConnection { it.immediateTransaction { } }` |
-| Token or password in a Room column | Readable on rooted or backed-up devices | **kmp-secure-storage** |
+| Schema change without version bump or migration | `Room cannot verify the data integrity` or `A migration from N to M was required but not found` after an update | Bump `version`, add an auto or manual migration |
 
 ## Related skills
 
 - **kmp-data-layer** — repositories, offline-first reads, write-through refresh.
 - **kmp-koin-di** — providing the database and DAOs per platform.
+- **kmp-gradle-version-catalog** — catalog entries and version bumps.
 - **kmp-secure-storage** — secrets that must not live in Room; wiping tables on logout.
 - **kmp-xcframework-distribution** — shipping the shared framework to iOS consumers.
 - **kmp-crash-triage** — symbolicating an iOS crash that ends in SQLite.
-- Room KMP setup: <https://developer.android.com/kotlin/multiplatform/room>
-- Room migrations: <https://developer.android.com/training/data-storage/room/migrating-db-versions>
 - Room 3 release notes: <https://developer.android.com/jetpack/androidx/releases/room3>
+- Room KMP setup and migration: <https://developer.android.com/kotlin/multiplatform/room>
+- Room migrations: <https://developer.android.com/training/data-storage/room/migrating-db-versions>

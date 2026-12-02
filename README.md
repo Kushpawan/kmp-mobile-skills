@@ -73,8 +73,8 @@ In Claude Code you can also call a skill directly, e.g. `/kmp-mobile-skills:kmp-
 |---|---|---|
 | [`kmp-api-endpoint`](skills/kmp-api-endpoint/SKILL.md) | android + ios | adding, wiring or fixing one REST endpoint in a Kotlin Multiplatform shared module — "add a GET/POST/PUT/DELETE call", "integrate this API", "call /orders from shared… |
 | [`kmp-data-layer`](skills/kmp-data-layer/SKILL.md) | android + ios | designing, adding or refactoring the data layer of a Kotlin Multiplatform app in commonMain — Ktor HttpClient setup, DTOs and kotlinx.serialization, repositories and… |
-| [`kmp-koin-di`](skills/kmp-koin-di/SKILL.md) | android + ios | setting up, extending or debugging Koin dependency injection in a Kotlin Multiplatform app — modules in commonMain, platform modules, startKoin in Application, initKoin… |
-| [`kmp-room-database`](skills/kmp-room-database/SKILL.md) | android + ios | adding, configuring or debugging Room in a Kotlin Multiplatform project — @Database, @Dao, @Entity in commonMain, RoomDatabaseConstructor, BundledSQLiteDriver, KSP per… |
+| [`kmp-koin-di`](skills/kmp-koin-di/SKILL.md) | android + ios | wiring Koin dependency injection across a Kotlin Multiplatform app - commonMain vs androidMain/iosMain platform modules, initKoin or doInitKoin called from Swift… |
+| [`kmp-room-database`](skills/kmp-room-database/SKILL.md) | android + ios | adding, configuring, upgrading or debugging Room in a Kotlin Multiplatform project — Room 3 (androidx.room3, room3 Gradle plugin, @ColumnTypeConverter, room3-paging)… |
 | [`kmp-secure-storage`](skills/kmp-secure-storage/SKILL.md) | android + ios | storing access tokens, refresh tokens, API keys or other secrets from Kotlin Multiplatform shared code — Android Keystore, a replacement for deprecated… |
 
 ### iOS interop
