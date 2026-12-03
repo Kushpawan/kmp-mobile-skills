@@ -1,8 +1,8 @@
 ---
 name: kmp-testing-patterns
-description: Use when writing or fixing unit tests in a Kotlin Multiplatform project - commonTest, kotlin.test, runTest, StandardTestDispatcher, Dispatchers.setMain, Turbine, testing a ViewModel's StateFlow and one-shot effects, fakes versus mocks (MockK fails on iOS), Ktor MockEngine, Koin test overrides, or making new tests run the same on the JVM and on iOS.
+description: Use when writing or fixing unit tests in a Kotlin Multiplatform project - commonTest, kotlin.test, runTest, StandardTestDispatcher, Dispatchers.setMain, Turbine, testing a ViewModel's StateFlow and one-shot effects, fakes versus mocks (MockK fails on iOS, Mokkery), Ktor MockEngine, Koin test overrides with or without the Koin Compiler Plugin, XCTest or Swift Testing in the iOS host app, or making new tests run the same on the JVM and on iOS. Not for Compose UI tests or Android-only test setup.
 license: Apache-2.0
-compatibility: Kotlin Multiplatform Gradle project with commonTest. Running iOS tests needs macOS with Xcode and an iOS simulator runtime.
+compatibility: Kotlin Multiplatform Gradle project with commonTest. Running iOS tests needs macOS with Xcode and an iOS simulator runtime; the Swift 6.4 test interop notes assume Xcode 27.
 metadata:
   category: testing
   platforms: android, ios
@@ -27,7 +27,12 @@ that run on every target.
 - Raising a module's coverage number in a loop: use `kmp-test-coverage-backfill`, which applies
   these patterns.
 - Checking that the whole repo builds and passes on both platforms: use `kmp-build-check`.
-- Locators for UI or end-to-end tests: use `mobile-accessibility-test-ids`.
+- Compose UI tests (`runComposeUiTest`, `onNodeWithTag`): use `compose-multiplatform-ui-testing`.
+  Screenshot tests: `kmp-screenshot-testing`. End-to-end flows: `kmp-maestro-e2e`. Locators for any
+  of them: `mobile-accessibility-test-ids`.
+- Koin graph checks and `[KOIN-…]` build errors: use `kmp-koin-di`.
+- Test infrastructure for an Android-only app or the Android host app: Google's
+  [`testing-setup`](https://github.com/android/skills/tree/main/testing/testing-setup) skill.
 - Diagnosing an existing test that passes and fails without code changes, or fails only in CI or
   only on iOS: use `kmp-flaky-test-triage`.
 
@@ -42,12 +47,13 @@ project's idiom, not this skill's defaults.
 | Assertion library | imports | `kotlin.test`, AssertK, Kotest assertions: whichever is there |
 | Flow testing | imports of `app.cash.turbine` | Turbine if present; otherwise manual collection |
 | Fakes | `commonTest/**/Fake*.kt`, `*Fakes.kt`, `InMemory*` in `commonMain` | reuse before writing new ones |
-| Mocking | `dev.mokkery`, `io.mockk` in the build files | do not add a mocking library that is not already there |
+| Mocking | `dev.mokkery`, `io.mockk` in the build files | do not add a mocking library that is not already there; a Mokkery version must match the Kotlin version |
 | Dispatchers | a `DispatcherProvider` (or similar) on constructors | inject a test dispatcher through it |
 | ViewModel base | `ViewModel`, or a project base such as `MviViewModel<State, Effect>` | test through its public state/effect API |
-| DI | Koin, kotlin-inject, Metro, manual | construct directly in unit tests; use DI only for wiring tests |
+| DI | Koin, kotlin-inject, Metro, manual; for Koin, the `io.insert-koin.compiler.plugin` plugin | construct directly in unit tests; use DI only for wiring tests. With the Koin Compiler Plugin, the build checks the graph: no `verify()` tests |
 | Source sets / tasks | `build.gradle.kts`, `./gradlew :m:tasks --all` | see the Quick reference |
 | Versions | `gradle/libs.versions.toml` | add test libraries there, never inline |
+| iOS host tests | a `*Tests` target in `iosApp/`; `import XCTest` or `import Testing` | write Swift tests in the framework the target already uses |
 
 ## Workflow
 
@@ -59,8 +65,8 @@ project's idiom, not this skill's defaults.
    - reducers, validators and state machines.
 
    Do **not** unit-test Composables, generated code, DI modules or plain DTOs by default. Put UI
-   behaviour in a small number of Compose UI tests (see
-   [references/data-and-di-tests.md](references/data-and-di-tests.md)).
+   behaviour in a small number of Compose UI tests, written with the
+   `compose-multiplatform-ui-testing` skill.
    *Done when* you have a list of behaviours, one test per behaviour.
 
 2. **Put the test in the right source set.** `commonTest` for anything in `commonMain`. Use
@@ -70,8 +76,9 @@ project's idiom, not this skill's defaults.
 3. **Build the test doubles.** Prefer hand-written fakes: an implementation of the interface with
    settable results, call counters and recorded arguments.
    - Fakes run on every target. MockK and Mockito need the JVM, so they fail iOS test compilation.
-   - [Mokkery](https://mokkery.dev) is a KMP mocking compiler plugin. Use it only if the project
-     already does.
+   - [Mokkery](https://mokkery.dev) 3.x is the KMP mocking compiler plugin. Use it only if the
+     project already does, and keep its version matched to Kotlin: 3.6.0 for Kotlin 2.4.x, 3.7.0
+     for Kotlin 2.5.0 (mokkery.dev compatibility table, December 2026).
    - Reuse in-memory production implementations as fakes.
 
 4. **Control coroutines.**
@@ -120,9 +127,21 @@ project's idiom, not this skill's defaults.
 8. **Run the tests on the JVM and on iOS** (Quick reference). A test that passes only on the JVM is
    not done.
 
-A complete feature, with the ViewModel, fakes, dispatcher provider, seven tests and the Turbine
-variants, is in [references/viewmodel-test-worked-example.md](references/viewmodel-test-worked-example.md).
-`MockEngine`, repository, Koin, Mokkery and Compose UI test patterns are in
+9. **Swift-side code gets Swift tests, nothing more.** Only Swift wrappers, adapters and startup glue
+   in the iOS host app need XCTest or Swift Testing tests. Shared logic stays in `commonTest`. With
+   Swift 6.4 (Xcode 27), XCTest and Swift Testing assertions work inside each other's tests (ST-0021),
+   so a target can migrate one test at a time, and failures that were silently ignored before now
+   fail. Details: [references/ios-host-tests.md](references/ios-host-tests.md).
+
+A complete feature, worked through in three parts:
+
+- [references/viewmodel-example-code.md](references/viewmodel-example-code.md): the ViewModel,
+  dispatcher provider and hand-written fake;
+- [references/viewmodel-example-tests.md](references/viewmodel-example-tests.md): seven tests, and
+  why each choice was made;
+- [references/turbine-variants.md](references/turbine-variants.md): the same assertions with Turbine.
+
+`MockEngine`, repository, Koin and Mokkery patterns are in
 [references/data-and-di-tests.md](references/data-and-di-tests.md).
 
 ## Patterns at a glance
@@ -185,6 +204,7 @@ same `--tests` filter works for the Android unit-test and iOS simulator test tas
 | Turbine `turbineScope { flow.testIn(backgroundScope) }` | several flows at once (state plus effects) |
 | Ktor `MockEngine { respond(...) }` + `engine.requestHistory` | API-layer tests without a network |
 | `startKoin { modules(prod, testOverrides) }` / `stopKoin()` | wiring tests; the last module wins |
+| Koin graph check | the build, with the Koin Compiler Plugin; a JVM `verify()` test without it |
 
 ## Verify
 
@@ -192,6 +212,8 @@ same `--tests` filter works for the Android unit-test and iOS simulator test tas
 ./gradlew :shared:<jvm test task>              # testDebugUnitTest, testAndroidHostTest or jvmTest
 ./gradlew :shared:iosSimulatorArm64Test        # macOS with Xcode only
 ./gradlew :shared:allTests                     # everything this host can run
+# iOS host app tests, only when you changed Swift code (scheme and simulator from the project):
+xcodebuild test -project iosApp/iosApp.xcodeproj -scheme iosApp -destination 'platform=iOS Simulator,name=<simulator>'
 ```
 
 Report each task as **PASS** (exit 0), **FAIL** (quote the first failing test and its assertion) or
@@ -215,10 +237,17 @@ new tests "passing" when only the JVM half ran.
 | A test MockEngine client built by hand | It tests different plugins and config than production uses | Use the production client factory with the mock engine |
 | Forgetting `stopKoin()` | The next `startKoin` throws; definitions leak between tests | `stopKoin()` in `@AfterTest` |
 | Only JVM tests run in CI | iOS-only failures ship | Run `iosSimulatorArm64Test` on a macOS runner |
+| `verify()` or `checkModules()` tests in a project with the Koin Compiler Plugin | They duplicate the build's graph check; `checkModules()` is deprecated | Rely on the build; see `kmp-koin-di` |
+| A Mokkery version that does not match the Kotlin version | Compiler API changes break the plugin; the test build fails | Pick the version from mokkery.dev's compatibility table |
+| Porting `commonTest` cases to XCTest or Swift Testing | The same logic is tested twice and drifts | Swift tests cover Swift-side code only |
+| `XCTAssert…` inside a Swift Testing `@Test` on Swift before 6.4 | The failure is silently ignored | Use `#expect`; on 6.4, keep the interop mode at `complete` or `strict` |
 
 ## Related skills
 
 - `kmp-test-coverage-backfill`: apply these patterns in a measured loop to reach a coverage target.
+- `compose-multiplatform-ui-testing`: Compose UI tests with `runComposeUiTest` on every target.
+- `kmp-screenshot-testing` and `kmp-maestro-e2e`: screenshot tests and end-to-end flows.
+- `kmp-koin-di`: Koin graph checks with and without the Compiler Plugin.
 - `kmp-build-check`: run the tests on both platforms, with PASS / FAIL / NOT RUN reporting.
 - `mobile-accessibility-test-ids`: stable `testTag`s for Compose UI tests and end-to-end tests.
 - `kmp-flaky-test-triage`: when an existing test is flaky or fails only on one platform.
@@ -226,4 +255,8 @@ new tests "passing" when only the JVM half ran.
 - [cashapp/turbine](https://github.com/cashapp/turbine): Flow testing library.
 - [skydoves/android-testing-skills](https://github.com/skydoves/android-testing-skills): Android testing skills.
 - [chrisbanes/skills](https://github.com/chrisbanes/skills): Kotlin coroutines/Flow and Compose skills, including Compose UI testing.
-- [AvdLee/Swift-Testing-Agent-Skill](https://github.com/AvdLee/Swift-Testing-Agent-Skill): Swift Testing for the iOS side.
+- [AvdLee/Swift-Testing-Agent-Skill](https://github.com/AvdLee/Swift-Testing-Agent-Skill) and
+  [twostraws/Swift-Testing-Agent-Skill](https://github.com/twostraws/Swift-Testing-Agent-Skill): Swift
+  Testing for the iOS side (MIT, linked).
+- [android/skills `testing/testing-setup`](https://github.com/android/skills/tree/main/testing/testing-setup):
+  test strategy and harnesses for the Android host app.

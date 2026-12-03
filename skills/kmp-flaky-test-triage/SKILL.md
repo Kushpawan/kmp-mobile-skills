@@ -1,8 +1,8 @@
 ---
 name: kmp-flaky-test-triage
-description: Use when a Kotlin Multiplatform test is flaky — passes and fails without code changes, fails only on CI, only on iOS or Kotlin/Native, only with the whole suite or in another order; runTest timeouts, Turbine "No value produced in", "Module with the Main dispatcher had failed to initialize", missed SharedFlow or StateFlow emissions, "A Koin Application has already been started", or results that depend on time zone, locale or the clock.
+description: Use when a Kotlin Multiplatform test is flaky — passes and fails without code changes, fails only on CI, only on iOS or Kotlin/Native, only with the whole suite or in another order; runTest timeouts, Turbine "No value produced in", "Module with the Main dispatcher had failed to initialize", missed SharedFlow or StateFlow emissions, "A Koin Application has already been started", results that depend on time zone, locale or the clock, a Compose UI test that broke on runComposeUiTest v2, a flaky Maestro flow, screenshot tests failing on pixel diffs, or a flaky XCTest or Swift Testing case.
 license: Apache-2.0
-compatibility: Kotlin Multiplatform Gradle project. JVM / Android host tests run anywhere; iOS simulator tests need macOS with Xcode.
+compatibility: Kotlin Multiplatform Gradle project. JVM / Android host tests run anywhere; iOS simulator tests need macOS with Xcode. Maestro flows need the Maestro CLI; Swift per-case repetition needs Swift 6.4+.
 metadata:
   category: debug
   platforms: android, ios
@@ -21,12 +21,16 @@ and usually hide a real bug in production code too.
 - A test that fails only on CI, only on the iOS simulator, only in the full suite, or only after
   another test.
 - `runTest` timeouts, Turbine timeouts, `Dispatchers.Main` errors, missed or extra flow emissions.
+- A Compose UI test, Maestro flow, screenshot test or Swift test (XCTest, Swift Testing) that
+  passes and fails on the same build.
 
 ## When not to use
 
 - The test fails every time → it is a real failure; fix it with `mobile-bug-fix`.
 - The code under test crashes the app → `kmp-crash-triage`.
 - The test task does not compile or link → `kmp-build-failure-triage`.
+- Writing new UI, end-to-end or screenshot tests → `compose-multiplatform-ui-testing`,
+  `kmp-maestro-e2e`, `kmp-screenshot-testing`.
 - Setting up test infrastructure from scratch → the test setup guidance in
   [android/skills `testing/testing-setup`](https://github.com/android/skills/tree/main/testing/testing-setup)
   for the Android side; this skill is about making existing tests deterministic.
@@ -46,7 +50,11 @@ and usually hide a real bug in production code too.
    (`startKoin`, `KoinTest`), databases or files used by tests, `NSUserDefaults` / preferences.
 5. **Time.** Does production code call `Clock.System.now()`, `TimeZone.currentSystemDefault()`,
    `Random`, `UUID`/`Uuid.random()` directly, or receive them injected?
-6. **CI.** Test retry plugins (`org.gradle.test-retry`) or `retry` wrappers that mask flakiness,
+6. **UI and end-to-end stack.** Compose UI tests on v1 `runComposeUiTest` or v2
+   (`androidx.compose.ui.test.v2`); Maestro flows (`.maestro/`, `*.yaml` with `appId:`); the
+   screenshot tool and where goldens are recorded; Swift test targets (`import XCTest` /
+   `import Testing`) and the Swift version.
+7. **CI.** Test retry plugins (`org.gradle.test-retry`) or `retry` wrappers that mask flakiness,
    `maxParallelForks`, build cache use, the machine type for iOS tests.
 
 Follow the project's patterns for any fix: if it already has a `DispatcherProvider` or a
@@ -96,6 +104,11 @@ xcrun simctl spawn booted "$BIN" --ktest_list_tests | grep NotesViewModelTest   
 xcrun simctl spawn booted "$BIN" --ktest_filter='com.example.app.notes.NotesViewModelTest.*' --ktest_repeat=50
 ```
 
+For other test kinds: loop `maestro test <flow>.yaml` the same way on the CI device type; for Swift
+tests use `swift test --maximum-repetitions N --repeat-until fail` (Swift 6.4+) or `xcodebuild`
+`-test-iterations N -run-tests-until-failure`. Details are in the UI and screenshot fix patterns
+(step 5).
+
 Then run the **whole class** and the **whole module suite** in the same loops. Passing alone but
 failing in the suite means order dependence or shared state.
 
@@ -125,7 +138,16 @@ timestamps) through the project's logger and rerun the loop.
 ### 5. Fix the cause
 
 Change the test, the production code, or both, so the uncontrolled input becomes controlled.
-Patterns with code: [references/fix-patterns.md](references/fix-patterns.md). Common ones:
+Patterns with code:
+
+- [references/fix-patterns-coroutines.md](references/fix-patterns-coroutines.md): dispatchers,
+  `Dispatchers.Main`, one-shot events, `StateFlow` conflation.
+- [references/fix-patterns-state-and-platform.md](references/fix-patterns-state-and-platform.md):
+  time and locale, Koin and other globals, randomness, Kotlin/Native, finding a polluting test.
+- [references/fix-patterns-ui-e2e-screenshot.md](references/fix-patterns-ui-e2e-screenshot.md):
+  Compose UI tests v2, Maestro waits and animations, screenshot pixel noise, repeating Swift tests.
+
+Common ones:
 
 - Inject dispatchers into production code; in tests, build every dispatcher from the test's
   `testScheduler` so `runTest` controls all of them.
@@ -175,6 +197,10 @@ A fix proven only on the platform where it flaked is not done: the same test run
 | Fails when tests run in parallel | Shared database file, port or temp path across test JVMs | In-memory DB or unique names per test |
 | Network-dependent result | Real HTTP in a unit test | Ktor `MockEngine` or a fake data source |
 | "Fixed" but the test did not run | Gradle up-to-date or build-cache hit | `--rerun`, `--no-build-cache`; check the test count in the report |
+| Compose UI test broke after moving to v2 `runComposeUiTest`, or asserts stale UI after an action | v2 uses `StandardTestDispatcher`: composition coroutines wait for the clock instead of running eagerly | `waitForIdle()` / `waitUntil { }` before asserting; `mainClock` for animations; gated fakes |
+| Maestro step fails on CI only, or a tap misses | Cold start longer than the default 7 s wait; tap during an animation | `extendedWaitUntil` with a timeout on that step; animations off on CI emulators; select by `id:` |
+| Screenshot test fails with no visible change | Pixel noise: status bar, fonts, anti-aliasing, a different OS or image | Capture the composable; record and compare on one CI image; small per-test tolerance |
+| Swift test fails one run in N | The same causes as above, on the Swift side | Repeat one case: `swift test --maximum-repetitions N --repeat-until fail` (6.4+) or `xcodebuild -test-iterations` |
 
 ## Verify
 
@@ -206,12 +232,17 @@ plugin reran it.
 | Asserting every `StateFlow` value in order | Conflation drops values depending on timing | Assert what the UI needs: the settled state |
 | Proving the fix only on the JVM | The same `commonTest` also runs on Kotlin/Native | Loop the iOS task and the in-process repeat too |
 | Fixing only the test when production code races | Users hit the race the test found | Fix production code; keep the test |
+| Raising a global screenshot tolerance, or re-recording goldens until CI passes | Real visual regressions pass too | Remove the noise source; per-test tolerance with a reason; review diff images |
+| Wrapping a Maestro flow in `retry` or adding fixed waits everywhere | Hides the slow step and slows every run | `extendedWaitUntil` on the one slow step; fix animations and data |
 
 ## Related skills
 
 - `mobile-bug-fix` — when the "flaky" test turns out to fail deterministically.
 - `kmp-crash-triage` — when the code under test crashes on one platform.
 - `kmp-ci-github-actions` — CI setup for running both platforms' tests.
+- `compose-multiplatform-ui-testing`, `kmp-maestro-e2e`, `kmp-screenshot-testing` — writing UI,
+  end-to-end and screenshot tests once the flake is understood.
+- `mobile-accessibility-test-ids` — stable ids, so flows do not depend on text.
 - [cashapp/turbine](https://github.com/cashapp/turbine) — flow testing; read its notes on hot flows and timeouts.
 - [kotlinx-coroutines-test](https://github.com/Kotlin/kotlinx.coroutines/blob/master/kotlinx-coroutines-test/README.md) — `runTest`, test dispatchers, `setMain`.
 - [CharlesWiltgen/Axiom `axiom-analyze-test-failures`](https://github.com/CharlesWiltgen/Axiom/tree/main/axiom-codex/skills/axiom-analyze-test-failures) — flaky XCTest / Swift-side tests.

@@ -94,7 +94,22 @@ Name the modules touched and any module to create. If a new module is needed, th
 calls `kmp-feature-module`. Flag platform-parity risks (one platform has a capability the other
 lacks, such as background execution or a system picker) — `mobile-platform-parity` covers them.
 
-Done when: each cell is filled or explicitly "no change".
+**Platform readiness.** Ask these only where the feature touches the area; each "yes" becomes a
+risk, an AC or an open question in the plan:
+
+- **Android targetSdk 37 (Android 17)** — read the project's `targetSdk` first. At 37 the
+  large-screen (sw ≥ 600dp) opt-out from orientation, resizability and aspect-ratio limits is gone;
+  local network access needs the `ACCESS_LOCAL_NETWORK` runtime permission; most apps receive
+  standard SMS messages carrying an OTP only three hours late (use the SMS Retriever or WebOTP
+  formats); certificate transparency is on by default. Full list:
+  [behavior changes for apps targeting Android 17](https://developer.android.com/about/versions/17/behavior-changes-17).
+- **iOS 27 SDK** — apps without the UIScene lifecycle no longer launch: check that the iOS host uses
+  a `UISceneDelegate` or a SwiftUI `App`. iPhone apps become resizable (iPad, iPhone Mirroring), so
+  new screens size from the window or size class, not the device idiom or orientation
+  ([WWDC26: Modernize your UIKit app](https://developer.apple.com/videos/play/wwdc2026/278/)).
+
+Done when: each cell is filled or explicitly "no change", and each readiness item that applies is
+recorded.
 
 ### 3. Extract the design (only when a design is provided)
 
@@ -165,9 +180,16 @@ Done when: every phase has files, pattern, ACs, commands and a done-when line.
   repositories with fakes. These run on both the JVM/Android host and the iOS simulator.
 - **Platform tests**: `androidHostTest` / `androidDeviceTest` for Android-only code; iOS
   simulator tests for `iosMain` actuals.
-- **UI checks**: Compose UI tests or SwiftUI previews/UI tests where the project has them; otherwise
-  a manual checklist per platform, with device sizes, light/dark and the largest text size.
-- Map each AC to the test or manual step that verifies it.
+- **UI tests**: Compose UI tests (`compose-multiplatform-ui-testing`) or the project's SwiftUI UI
+  tests, for ACs about what one screen shows or does.
+- **Screenshot tests**: for ACs about visual match, when the project has a screenshot tool or the
+  plan adds one (`kmp-screenshot-testing`).
+- **E2E flows**: Maestro flows (`kmp-maestro-e2e`) for ACs that span screens, relaunches, deep links
+  or system dialogs.
+- **Manual checks**: what no automated level covers, per platform, with device sizes, light/dark and
+  the largest text size.
+- Fill the template's test-level table (unit, UI, screenshot, E2E): the tool the project already
+  uses, or "none" with a reason. Then map each AC to the test or manual step that verifies it.
 
 Done when: every AC appears in the test plan.
 
@@ -195,11 +217,11 @@ the plan.
 | Plan section | Must contain |
 |---|---|
 | Objective | 2–3 sentences: what, for whom, why now |
-| Scope | Shared / Android / iOS table; modules touched or created |
+| Scope | Shared / Android / iOS table; modules touched or created; platform readiness (targetSdk 37, iOS 27) |
 | Design | Frame → screen, token → code token, component → Reuse/Extend/Create |
 | Acceptance criteria | `AC-n`, assertable, platform noted |
 | Phases | Files, pattern path, ACs, exact commands, done-when |
-| Test plan | Every AC mapped to a test or manual step, per platform |
+| Test plan | Unit / UI / screenshot / E2E rows; every AC mapped to a test or manual step, per platform |
 | Risks | Risk → affected flow → mitigation |
 | Out of scope | Explicit list |
 | Open questions | Question → owner → blocking or not |
@@ -231,6 +253,8 @@ grep -c '^### Phase' "$PLAN"                              # >= 1 phase
 | Validation commands that do not exist | The implementer hits "Task not found" in phase 1 | Confirm with `./gradlew help --task` |
 | Only the Android test task in the plan | iOS-only compile or link errors appear after merge | Add the iOS simulator test and framework link tasks |
 | Hardcoded hex or dp values from Figma | Breaks dark mode and theming; drifts from the design system | Token mapping table; missing tokens become DS tasks |
+| Ignoring the next SDK's behaviour changes | A feature that works today breaks at targetSdk 37 or on the iOS 27 SDK (scene lifecycle, resizable windows) | Run the platform-readiness prompts in step 2 |
+| UI ACs mapped only to unit tests | The screen is never proven to show the state | Add UI, screenshot or E2E rows for them |
 | No empty, error or offline states | They are the first thing QA files | One AC each; ask for missing frames |
 | No out-of-scope list | Scope creeps silently during implementation | Write it, and get the user to confirm it |
 | Starting to code "while planning" | The user never approved the approach | Stop after writing the plan |
@@ -243,5 +267,7 @@ grep -c '^### Phase' "$PLAN"                              # >= 1 phase
 - `compose-multiplatform-screen`, `kmp-data-layer`, `kmp-koin-di`, `kmp-expect-actual` — layer patterns the phases point to.
 - `mobile-platform-parity` — Android/iOS capability gaps found while scoping.
 - `kmp-testing-patterns` — shapes for the test plan.
+- `compose-multiplatform-ui-testing`, `kmp-screenshot-testing`, `kmp-maestro-e2e` — the UI,
+  screenshot and E2E rows of the test plan.
 - `mobile-accessibility-test-ids` — the accessibility acceptance criteria.
 - External: [Kotlin Multiplatform documentation](https://kotlinlang.org/docs/multiplatform/).

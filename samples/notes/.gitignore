@@ -1,0 +1,13 @@
+# Build outputs and caches
+build/
+.gradle/
+.kotlin/
+iosApp/build/
+DerivedData/
+
+# Machine-specific files
+local.properties
+*.iml
+.idea/
+xcuserdata/
+.DS_Store

@@ -2,7 +2,7 @@
 name: kmp-dev-machine-cleanup
 description: Use when a macOS machine used for Kotlin Multiplatform, Android or iOS development is slow, swapping, or out of disk - "Mac is slow", "free RAM", "free disk space", "clean caches", "disk full", Xcode DerivedData or iOS DeviceSupport huge, CoreSimulator taking gigabytes, old ~/.gradle or ~/.konan versions, stale Gradle/Kotlin daemons, emulators or simulators left running.
 license: Apache-2.0
-compatibility: macOS with zsh or bash. Uses only built-in tools plus xcrun, adb, brew and npm when installed. Deletes files only after explicit user approval.
+compatibility: macOS with zsh or bash. Uses only built-in tools plus xcrun, adb, brew, npm and the Android CLI (android) when installed. Deletes files only after explicit user approval.
 metadata:
   category: tooling
   platforms: android, ios
@@ -51,7 +51,14 @@ done | sort -u                                                   # Gradle versio
 for r in "${PROJECT_ROOTS[@]}"; do
   find "$r" -maxdepth 4 -name libs.versions.toml -print0 2>/dev/null | xargs -0 grep -hE '^kotlin *='
 done | sort -u                                                   # Kotlin versions in use
+for r in "${PROJECT_ROOTS[@]}"; do
+  grep -rlE 'macosX64|tvosX64|watchosX64|watchosArm32' --include='*.gradle.kts' "$r" 2>/dev/null
+done                                                             # projects still declaring retired targets
 ```
+
+Kotlin 2.5.0 reports an error for `macosX64`, `tvosX64`, `watchosX64` and `watchosArm32`. A project
+listed by the last command still needs its toolchain until it drops those targets; that is a build
+change for the user (`kmp-build-failure-triage`), not a cleanup.
 
 ## Workflow
 
@@ -135,9 +142,17 @@ cd "$HOME" && for d in \
 done
 du -sh "$HOME"/Library/Caches/Google/AndroidStudio* "$HOME"/.gradle/caches/[0-9]* \
   "$HOME"/.gradle/wrapper/dists/* "$HOME"/.konan/kotlin-native-prebuilt-* 2>/dev/null
+du -sh "$HOME"/.konan/dependencies/* 2>/dev/null                  # LLVM, libffi, lldb per toolchain version
+du -sh "$HOME"/.konan/kotlin-native-prebuilt-*/klib/cache/{macos_x64,tvos_x64,watchos_x64,watchos_arm32}-* 2>/dev/null   # retired-target caches
 xcrun simctl runtime list 2>/dev/null          # installed simulator runtimes (often several GB each)
 xcrun simctl list devices unavailable
+command -v android >/dev/null && android info  # Android CLI: prints its SDK location and configuration
 ```
+
+The Android CLI (`android`) keeps its own configuration and downloads. Its `android-cli` skill
+documents no cache path, so size only the directories `android info` names, and list them as an
+optional item. Skills it installed are agent configuration — manage them with `android skills list`
+and `android skills remove <id>`, never with `rm`.
 
 ### 4. Check before each deletion
 
@@ -154,6 +169,9 @@ xcrun simctl list devices unavailable
 | Gradle shared caches `~/.gradle/caches/modules-2`, `build-cache-1`, `transforms-*`, `jars-*` | Deleting forces every project to re-download and rebuild | Leave them unless disk is critical; then remove only with the user's explicit OK and no Gradle running |
 | Gradle daemon logs `~/.gradle/daemon/<version>/` | none | Old versions' folders |
 | Kotlin/Native `~/.konan/kotlin-native-prebuilt-*-<version>` | Kotlin versions from Step 0 | Unused versions; the next build of that Kotlin version re-downloads |
+| Kotlin/Native toolchains `~/.konan/dependencies/llvm-*`, `libffi-*`, `lldb-*` | Names the in-use versions still reference (command below) | Unreferenced folders only; a later build of an old Kotlin version re-downloads them |
+| Retired-target caches `~/.konan/kotlin-native-prebuilt-*/klib/cache/{macos_x64,tvos_x64,watchos_x64,watchos_arm32}-*` | No project from Step 0 still declares the target | Those cache folders; rebuilt on demand if a target comes back |
+| Android CLI data (directories named by `android info`) | The user still uses the CLI; skills go through `android skills remove` | Ask; optional item only |
 | `~/.m2/repository` | May hold the user's own `publishToMavenLocal` libraries | Ask; never by default |
 | Android SDK system images / old build-tools | `sdkmanager --list_installed`; which AVDs use which image | `sdkmanager --uninstall "<package path>"` |
 | AVDs `~/.android/avd/*.avd` | Contain app data and test logins | Ask per AVD; prefer "Wipe data" in Device Manager |
@@ -168,9 +186,26 @@ lsof -p "$(pgrep -f 'Android Studio.app/Contents/MacOS/studio' | head -n 1)" 2>/
   | grep -o 'Caches/Google/AndroidStudio[^/]*' | sort -u
 ```
 
+Which `~/.konan/dependencies` folders no in-use Kotlin version references (replace the versions
+with the Step 0 list; each version's `konan/konan.properties` names the LLVM, libffi and lldb it needs):
+
+```bash
+props=(); for v in 2.4.20 2.5.0; do props+=("$HOME"/.konan/kotlin-native-prebuilt-*-"$v"/konan/konan.properties(N)); done
+for d in "$HOME"/.konan/dependencies/*/; do
+  n=$(basename "$d"); grep -qF "$n" "${props[@]}" /dev/null || echo "unreferenced: $n"
+done
+```
+
+`(N)` is the zsh no-match qualifier; in bash drop it and run `shopt -s nullglob` first. If `props`
+is empty (no in-use version found in `~/.konan`), every folder prints as unreferenced: stop and
+re-check the Step 0 versions instead of deleting.
+
 Never touch: anything inside project repositories (other than via that project's own `clean`),
 keychains, `~/.ssh`, `~/.gnupg`, IDE settings without asking, a coding agent's session history or
-memory store, and any directory you do not recognise — report it instead.
+memory store, and any directory you do not recognise — report it instead. **Never delete Xcode's
+agent configuration under `~/Library/Developer/Xcode/CodingAssistant`** (for example
+`ClaudeAgentConfig`, `codex`, `gemini`): it holds the user's agent settings, MCP servers and skills,
+not a cache. Clean `~/Library/Developer/Xcode` only by the named folders in the table above.
 
 ### 5. Ask
 
@@ -178,7 +213,8 @@ Present two lists with sizes (or process counts and RSS) and let the user tick i
 
 - **Free RAM:** stale daemons, emulator, booted simulators, old sessions (recent ones listed separately).
 - **Free disk:** Xcode leftovers, simulator runtimes, Android Studio caches, unused Gradle and
-  Kotlin/Native versions, package-manager caches, optional large items (archives, AVDs, `~/.m2`).
+  Kotlin/Native versions, unreferenced `~/.konan/dependencies` toolchains, retired-target caches,
+  package-manager caches, optional large items (archives, AVDs, `~/.m2`, Android CLI data).
 
 Then show the exact commands you will run for the approved items (the dry run). Run them only after
 the user confirms that list.
@@ -243,6 +279,8 @@ resolves. A cold first build afterwards is expected, not a failure.
 | Clearing `~/.m2/repository` | Locally published snapshot libraries disappear | Ask |
 | Deleting AVDs to save space | Test accounts and app data lost | Wipe data or ask per AVD |
 | Echoing a dev server's command line | It may contain passwords or tokens | Report the PID and name only |
+| Sweeping `~/Library/Developer/Xcode` as a whole | Deletes `CodingAssistant` agent configs, MCP setup and skills along with caches | Remove only the named cache folders |
+| Deleting every `~/.konan/dependencies/llvm-*` but the newest | An older in-use Kotlin version needs its own LLVM; the next build stalls on a re-download | Keep the names `konan.properties` of in-use versions reference |
 
 ## Related skills
 

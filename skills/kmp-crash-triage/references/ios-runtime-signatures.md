@@ -7,7 +7,8 @@ Contents
 3. `SQLITE_MISUSE`: two SQLite copies in one app
 4. Watchdog kills and jetsam
 5. Legacy memory-model exceptions
-6. iOS 27 SDK: the app does not launch without UIScene
+6. Compose Multiplatform `PlistSanityCheck` abort
+7. iOS 27 SDK: the app does not launch without UIScene
 
 ## 1. Threading crashes
 
@@ -98,7 +99,26 @@ Organizer's other metrics.
 Kotlin 1.9.20. Seeing them means the app (or a library in it) is built with a very old Kotlin
 version: upgrade before investigating further.
 
-## 6. iOS 27 SDK: the app does not launch without UIScene
+## 6. Compose Multiplatform `PlistSanityCheck` abort
+
+Signature: `EXC_CRASH (SIGABRT)` on a background `libdispatch` thread, with
+`kfun:androidx.compose.ui.uikit.PlistSanityCheck` under `terminateWithUnhandledException`. It fires
+once, shortly after the first `ComposeUIViewController` appears, so it can look like a crash in
+whatever the user was doing (typing, tapping). The Kotlin message says `Info.plist` lacks
+`CADisableMinimumFrameDurationOnPhone = true`.
+
+Check the built app, not the project settings — a build setting
+`INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone` is ignored by Xcode's generated Info.plist:
+
+```bash
+/usr/libexec/PlistBuddy -c 'Print CADisableMinimumFrameDurationOnPhone' path/to/App.app/Info.plist
+```
+
+Fix: add `<key>CADisableMinimumFrameDurationOnPhone</key><true/>` to an `Info.plist` file and set
+`INFOPLIST_FILE` to it. Source: the check in Compose Multiplatform's `PlistSanityCheck.ios.kt`
+([compose-multiplatform-core](https://github.com/JetBrains/compose-multiplatform-core/blob/jb-main/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/uikit/PlistSanityCheck.ios.kt)).
+
+## 7. iOS 27 SDK: the app does not launch without UIScene
 
 Apple, WWDC26 session 278: "UIScene lifecycle is now required when building with the latest SDKs.
 Without it, your application will no longer launch." The trigger is the **SDK** the app is built

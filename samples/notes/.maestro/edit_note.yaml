@@ -1,0 +1,46 @@
+# Journey: edit an existing note's title, then leave the editor with its back button.
+# Run: maestro --platform ios test -e APP_ID=com.example.app.notes .maestro/edit_note.yaml
+appId: ${APP_ID}
+tags:
+  - regression
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: empty_state
+    timeout: 15000
+- runFlow:                    # create the note this flow edits, so it needs no other flow first
+    file: subflows/add_note.yaml
+    env:
+      TITLE: Groceries
+      BODY: Milk, eggs, bread
+- tapOn:
+    id: note_row_.*
+    index: 0
+- extendedWaitUntil:          # wait until the editor has loaded the note into the title field,
+    visible:                  # or the loaded value could overwrite the text typed below
+      id: editor_title_field
+      text: .*Groceries.*     # id and text together must match the same element
+    timeout: 10000
+- tapOn:
+    id: editor_title_field
+- eraseText                   # clears up to 50 characters; the title is shorter
+- inputText: Weekend groceries
+- tapOn:
+    id: save_note_button
+- assertVisible:
+    id: notes_list
+- assertVisible:
+    text: .*Weekend groceries.*
+# Back without changes returns to the list on both platforms.
+# Android's system back has no iOS equivalent, so use the in-app button.
+- tapOn:
+    id: note_row_.*
+    index: 0
+- assertVisible:
+    id: editor_title_field
+- tapOn:
+    id: editor_back_button
+- assertVisible:
+    id: notes_list

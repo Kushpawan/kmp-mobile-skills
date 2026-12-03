@@ -28,7 +28,7 @@ Adding a plugin changes the user's build. Show the diff and get a yes before you
 ```toml
 # gradle/libs.versions.toml
 [versions]
-kover = "0.9.11"   # latest 0.9.x when this was written; check the releases page
+kover = "0.9.11"   # latest release on Maven Central as of December 2026; check the releases page
 
 [plugins]
 kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }

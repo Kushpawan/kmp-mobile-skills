@@ -107,7 +107,7 @@ exception has its cause in the trace; a Kotlin exception that escaped to Swift s
 the call site; a Swift trap points at a force-unwrap or cast; a watchdog or ANR is a blocked main
 thread; a jetsam event or a memory-limiter exit is memory. Kotlin exceptions on iOS:
 [references/ios-kotlin-native.md](references/ios-kotlin-native.md). Threading, casting, SQLite,
-watchdog and iOS 27 launch failures:
+watchdog, Compose plist-check and iOS 27 launch failures:
 [references/ios-runtime-signatures.md](references/ios-runtime-signatures.md).
 
 ### 4. Locate the frame in shared vs platform code
@@ -191,6 +191,7 @@ Write the failing test first (see `mobile-bug-fix` step 5). Crash-specific patte
 | `0x8badf00d` in Termination Reason | iOS watchdog: launch or main thread too slow | Main-thread work → `mobile-performance-fix` |
 | `JetsamEvent_…` log | iOS killed the app for memory | Memory growth → `mobile-performance-fix` |
 | App does not launch, only when built with the iOS 27 SDK | No UIScene lifecycle in the host app | Scene manifest and scene delegate — iOS runtime reference |
+| SIGABRT on a background queue, `kfun:androidx.compose.ui.uikit.PlistSanityCheck` in the stack | Built app's `Info.plist` lacks `CADisableMinimumFrameDurationOnPhone = true` | Add it via an `Info.plist` file (`INFOPLIST_FILE`), not an `INFOPLIST_KEY_` setting — iOS runtime reference |
 | `SQLITE_MISUSE` / error code 21 on iOS only | Two SQLite copies in one app, or a closed connection used | The iOS reference, SQLite section |
 | `_dispatch_assert_queue_fail` (typical) | Swift runtime isolation check: main-actor code ran off main | Thread a Kotlin callback arrives on |
 | `InvalidMutabilityException`, `IncorrectDereferenceException` | Legacy Kotlin/Native memory model | Upgrade Kotlin; the old model was removed in Kotlin 1.9.20 |

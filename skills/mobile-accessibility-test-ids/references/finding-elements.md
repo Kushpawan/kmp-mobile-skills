@@ -9,8 +9,16 @@
 - [UiAutomator (Android instrumented tests)](#uiautomator-android-instrumented-tests)
 - [Compose UI tests](#compose-ui-tests)
 
-Always confirm the attribute that a real build exposes before you write the selector: use Appium
-Inspector, `adb shell uiautomator dump`, Xcode's Accessibility Inspector, or Maestro Studio.
+Always confirm the attribute that a real build exposes before you write the selector:
+
+| Inspector | Platform | Where the id shows |
+|---|---|---|
+| Xcode Accessibility Inspector | iOS simulator or device (macOS) | "Identifier" |
+| Maestro MCP `inspect_screen` (`maestro mcp`) | Android and iOS simulator | `rid` key (resource-id on Android, identifier on iOS) |
+| `android layout --pretty` (Android CLI) | Android | `resource-id` |
+| `adb shell uiautomator dump` | Android | `resource-id` |
+| Appium Inspector | both | `resource-id` (Android), `name` (iOS) |
+| `app.debugDescription` in a UI test | iOS | `identifier: '…'` |
 
 ## How each tool sees an ID
 
@@ -59,6 +67,13 @@ In the XCUITest driver, `id`, `name` and `accessibility id` are all aliases of t
 attribute. When an `accessibilityIdentifier` is set, that attribute normally shows it. Check this in
 Appium Inspector for each new screen.
 
+On Compose Multiplatform iOS screens, some Appium users report a page source of nested
+`XCUIElementTypeOther` elements with no names. The reports are anecdotal and do not name versions.
+If you see that, compare the same screen in Accessibility Inspector before changing the app or the
+locators, and report the Compose Multiplatform version, the Appium XCUITest driver version and what
+each tool showed. Driver and WebDriverAgent problems belong to the official
+`appium-troubleshooting` skill in appium/skills.
+
 ```kotlin
 driver.findElement(AppiumBy.accessibilityId("notes_list_add_button"))
 // exact match on the identifier only, even when a label exists:
@@ -99,6 +114,10 @@ appId: com.example.app
 - `id` is a regular expression, so in dotted IDs a `.` matches any character. Snake_case IDs avoid
   that surprise.
 - Maestro can match on visible text. IDs survive copy changes and translation; text matching does not.
+- Through Maestro MCP, `inspect_screen` returns the hierarchy with abbreviated keys: `rid` is the
+  id to use in `id:`. `a11y` is the label or content description, and it maps to `text:`, never to
+  `id:`.
+- Flow structure, waits and CI runs are covered by the `kmp-maestro-e2e` skill.
 
 ## XCUITest
 
@@ -150,4 +169,6 @@ onNodeWithTag(NotesListTestTags.rowTitle("42"), useUnmergedTree = true).assertTe
 ```
 
 Compose tests read the semantics tree directly, so `testTagsAsResourceId` is not needed for them.
-Use the same `TestTags` constants as production. Never retype the strings.
+Use the same `TestTags` constants as production. Never retype the strings. Writing and running these
+tests (v2 `runComposeUiTest`, per-target tasks) is covered by the `compose-multiplatform-ui-testing`
+skill.

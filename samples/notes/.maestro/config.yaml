@@ -1,0 +1,13 @@
+# Maestro workspace config for the notes sample.
+# Run every flow on one platform (the app id is passed in, see the flow headers):
+#   maestro --platform android test -e APP_ID=com.example.app.notes .maestro/
+#   maestro --platform ios     test -e APP_ID=com.example.app.notes .maestro/
+flows:
+  - "*"          # top-level flows only; subflows/ holds shared steps and is not run on its own
+excludeTags:
+  - wip
+platform:        # disableAnimations is honoured on Maestro Cloud only; local runs ignore it
+  android:
+    disableAnimations: true
+  ios:
+    disableAnimations: true
