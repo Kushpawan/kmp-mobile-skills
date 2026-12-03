@@ -41,6 +41,7 @@ import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 try:
     import tomllib
@@ -226,9 +227,9 @@ def scan_build_files(root: str) -> tuple[dict[str, list[str]], dict[str, str]]:
         for name in sorted(files):
             if not name.endswith((".gradle.kts", ".gradle")):
                 continue
-            path = os.path.join(directory, name)
-            with open(path, encoding="utf-8", errors="replace") as handle:
-                text = "\n".join(l for l in handle.read().splitlines() if not l.strip().startswith("//"))
+            path = Path(directory) / name
+            source = path.read_text(encoding="utf-8", errors="replace")
+            text = "\n".join(l for l in source.splitlines() if not l.strip().startswith("//"))
             rel = os.path.relpath(path, root)
             for key, pattern in SCAN_PATTERNS.items():
                 if re.search(pattern, text):
