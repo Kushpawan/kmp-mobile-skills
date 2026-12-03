@@ -1,8 +1,8 @@
 ---
 name: compose-multiplatform-navigation
-description: Use when building or debugging navigation in Compose Multiplatform commonMain — type-safe @Serializable routes, NavHost, nested graphs, splash/login gate, session expiry, bottom tabs with per-tab back stacks, deep links on Android and iOS, back handling and iOS swipe-back, returning results. Also for back stacks resetting, tabs losing state, double navigation, deep links that crash or skip login.
+description: Use when building or debugging navigation in Compose Multiplatform commonMain — Navigation 3 (NavDisplay, NavKey, back stack you own) or navigation-compose (NavHost, typed @Serializable routes, nested graphs), splash/login gate, session expiry, bottom tabs with per-tab back stacks, deep links on Android and iOS, predictive back, iOS swipe-back, returning results. Also for back stacks resetting, tabs losing state, double navigation, deep links that crash or skip login. Not for Android-only Navigation 3 apps (Google's navigation-3 skill).
 license: Apache-2.0
-compatibility: Kotlin Multiplatform project using Compose Multiplatform 1.8+ and the multiplatform navigation-compose artifact (org.jetbrains.androidx.navigation). iOS steps need macOS with Xcode.
+compatibility: Kotlin Multiplatform project using Compose Multiplatform 1.8+ with the multiplatform navigation-compose artifact (org.jetbrains.androidx.navigation), or Compose Multiplatform 1.10+ with Navigation 3 (org.jetbrains.androidx.navigation3). iOS steps need macOS with Xcode.
 metadata:
   category: ui
   platforms: android, ios
@@ -10,9 +10,10 @@ metadata:
 
 # Compose Multiplatform navigation
 
-One `NavController` per host, typed `@Serializable` routes, each feature registering its own
-destinations, and every navigation call made from one place per screen (its effect handler) or
-from the app shell. Session, tabs and deep links are app-shell concerns, not screen concerns.
+One owner of each back stack (a `NavController` per `NavHost`, or one Navigation 3 back-stack list
+per `NavDisplay`), typed `@Serializable` routes, each feature registering its own destinations, and
+every navigation call made from one place per screen (its effect handler) or from the app shell.
+Session, tabs and deep links are app-shell concerns, not screen concerns.
 
 ## When to use
 
@@ -30,7 +31,9 @@ from the app shell. Session, tabs and deep links are app-shell concerns, not scr
 
 - The screen itself (state, ViewModel, effects, tests) → `compose-multiplatform-screen`.
 - Android-only app on Jetpack Navigation 3 → Google's
-  [navigation-3 skill](https://github.com/android/skills/tree/main/navigation).
+  [navigation-3 skill](https://github.com/android/skills/tree/main/navigation/navigation-3).
+  Back handling inside an Android-only host activity → Google's
+  [navigation-event skill](https://github.com/android/skills/tree/main/navigation/navigation-event).
 - Native SwiftUI navigation (`NavigationStack`) over shared logic → SwiftUI skills in Related.
 - Projects on Voyager, Decompose, Appyx or another navigation library: follow that library; only the
   session/deep-link principles here transfer.
@@ -41,22 +44,39 @@ from the app shell. Session, tabs and deep links are app-shell concerns, not scr
    `org.jetbrains.androidx.navigation:navigation-compose` (Navigation 2 API),
    `org.jetbrains.androidx.navigation3:*` (Navigation 3), or another library. Typed routes need
    navigation-compose **2.8 or newer**. Note the Compose Multiplatform version: it decides the
-   back-handler API (step 8).
-2. **Route style.** Typed `@Serializable` routes or string routes? Do not mix; if the project uses
+   back-handler API (step 8) and which navigation versions match (its CHANGELOG "Libraries" table;
+   Compose Multiplatform 1.13 lists navigation-compose 2.10.0, Navigation3 1.2.0 and Navigation
+   Event 1.1.0).
+2. **Which library for this change** — decide before writing code:
+
+   | Project state | Use |
+   |---|---|
+   | Existing navigation-compose graph | Keep navigation-compose; steps 1–9. Do not add Navigation 3 beside it. |
+   | Existing Navigation 3 back stack | Keep Navigation 3; step 10. |
+   | No navigation yet (greenfield), Compose Multiplatform 1.13+ | Navigation 3, step 10, unless the team picks navigation-compose. |
+   | Voyager, Decompose, Appyx, other | That library (see When not to use). |
+
+   Moving an existing graph to Navigation 3 is a rewrite, not an upgrade: plan it as its own change.
+3. **Route style.** Typed `@Serializable` routes or string routes? Do not mix; if the project uses
    strings, ask before migrating.
-3. **Host shape.** Find every `NavHost(`. Is there one root host? A nested host for tabs? Where do
-   features register destinations (`fun NavGraphBuilder.xxx(...)`)?
-4. **Session model.** How the app knows it is signed in (token store, session repository, a
+4. **Host shape.** Find every `NavHost(` and `NavDisplay(`. Is there one root host? A nested host
+   for tabs? Where do features register destinations (`fun NavGraphBuilder.xxx(...)`, or
+   `entry<Key> { }` blocks in an `entryProvider`)?
+5. **Session model.** How the app knows it is signed in (token store, session repository, a
    `Flow`) and how expiry is signalled (401 → refresh failed → event).
-5. **Transitions.** Are `enterTransition`/`exitTransition` set on `NavHost`, on individual
+6. **Transitions.** Are `enterTransition`/`exitTransition` set on `NavHost`, on individual
    `composable<...>()` calls, or nowhere?
-6. **Platform entry points.** Android `MainActivity` (`launchMode`, `onNewIntent`, intent filters);
+7. **Platform entry points.** Android `MainActivity` (`launchMode`, `onNewIntent`, intent filters,
+   any `onBackPressed` override, `targetSdk`);
    iOS entry (`ComposeUIViewController` in a SwiftUI `App` or a UIKit `AppDelegate`/`SceneDelegate`),
    `Info.plist` URL types, Associated Domains entitlement.
-7. **Screen ↔ navigation contract.** Do screens receive lambdas, a `NavController`, or a navigator
+8. **Screen ↔ navigation contract.** Do screens receive lambdas, a `NavController`, or a navigator
    interface? Keep whatever exists.
 
 ## Workflow
+
+Steps 1–9 are for navigation-compose (`NavHost`). For Navigation 3 (`NavDisplay`) go to step 10;
+the session, deep-link and back rules in steps 4, 7 and 8 still apply.
 
 ### 1. Define routes
 
@@ -182,11 +202,19 @@ Platform code, the shared URI handler, testing commands:
 
 ### 8. Back handling
 
-- `NavHost` already maps Android system back and the iOS swipe-back to `popBackStack()`.
+- `NavHost` already maps Android system back and the iOS swipe-back to `popBackStack()`;
+  `NavDisplay` maps them to its `onBack`.
+- **Android 16, `targetSdk` 36+:** predictive back animations are on by default, and
+  `Activity.onBackPressed()` is no longer called and `KEYCODE_BACK` is no longer dispatched. Move any
+  `onBackPressed` override in `androidMain` to a navigation-event handler. The manifest opt-out
+  `android:enableOnBackInvokedCallback="false"` is temporary
+  ([Android 16 behavior changes](https://developer.android.com/about/versions/16/behavior-changes-16)).
 - To intercept (unsaved changes), on Compose Multiplatform **1.10+** use `NavigationBackHandler`
   from `org.jetbrains.androidx.navigationevent:navigationevent-compose`. On **1.8–1.9**, use the
   multiplatform `BackHandler` (`org.jetbrains.compose.ui:ui-backhandler`), which later releases
-  deprecate; follow the IDE's deprecation message when upgrading.
+  deprecate; follow the IDE's deprecation message when upgrading. If the project already uses
+  `BackHandler` on 1.10+, keep it until a planned migration, then check each screen with a predictive
+  back gesture on Android 16 and the iOS swipe.
 - Enable interception only while needed (`isBackEnabled = state.hasUnsavedChanges`) and send an
   action to the ViewModel; never pop inside the handler and again in an effect.
 - Disable the iOS swipe gesture app-wide only if required:
@@ -201,13 +229,28 @@ itself; (2) a graph-scoped shared ViewModel; (3) `previousBackStackEntry?.savedS
 small primitive result, read with `getStateFlow` and **cleared after it is consumed**.
 Code in [references/back-and-results.md](references/back-and-results.md).
 
-### 10. Navigation 3
+### 10. Navigation 3 (new graphs)
 
-Since Compose Multiplatform 1.10, Navigation 3 is available for Android, iOS, desktop and web
-(`org.jetbrains.androidx.navigation3:navigation3-ui`). On non-JVM targets it needs polymorphic
-serializers registered for every `NavKey` in a `SavedStateConfiguration`. JetBrains describes moving
-from Navigation 2 as "less of a migration and more of a rewrite" — use it for new projects that
-choose it; do not mix it with navigation-compose in one host.
+Navigation 3 is multiplatform since Compose Multiplatform 1.10 and stable at 1.2.0 with Compose
+Multiplatform 1.13 (`org.jetbrains.androidx.navigation3:navigation3-ui`, which brings androidx
+`navigation3-runtime` 1.2.0). The back stack is a list **you** own; `NavDisplay` renders its top.
+
+- Keys implement `NavKey` and are `@Serializable`. On iOS (non-JVM) register them for polymorphic
+  serialization in a `SavedStateConfiguration` and pass it to `rememberNavBackStack(config, StartKey)`;
+  a sealed interface per feature keeps that one line (`subclassesOfSealed<NotesKey>()`).
+- Navigate by editing the list: `backStack.add(NoteDetailKey(id))`, `backStack.removeLastOrNull()`.
+  Only the app shell and effect handlers touch it, exactly as with a `NavController`.
+- Add `rememberViewModelStoreNavEntryDecorator()` (`lifecycle-viewmodel-navigation3`) next to
+  `rememberSaveableStateHolderNavEntryDecorator()` so `koinViewModel()` is scoped to the entry and
+  cleared on pop.
+- Session gate: switch between separate back stacks (or replace the list's contents) from shell
+  effects; tabs keep one back stack per tab.
+- Deep links: Navigation3 1.2 adds multiplatform matching in `androidx.navigation3.runtime.deeplink`
+  (`DeepLinkRequest`, `DeepLinkUri`, `UriDeepLinkMatcher`); keep the gated shape.
+- iOS: since Compose Multiplatform 1.13 the default push/pop transitions follow layout direction (RTL).
+
+Setup, root display, gate, tabs and back: [references/navigation-3.md](references/navigation-3.md).
+Deep-link matching: section 8 of [references/deep-links.md](references/deep-links.md).
 
 ## Quick reference
 
@@ -224,6 +267,9 @@ choose it; do not mix it with navigation-compose in one host.
 | Navigate by URI | `navController.navigate(NavUri(uri))` (`androidx.navigation.NavUri`) |
 | Back interception, CMP 1.10+ | `NavigationBackHandler(state = rememberNavigationEventState(...), isBackEnabled, onBackCompleted)` |
 | Disable iOS swipe-back | `ComposeUIViewController(configure = { enableBackGesture = false })` |
+| Nav3 back stack (iOS-safe) | `rememberNavBackStack(savedStateConfiguration, StartKey)` |
+| Nav3 display | `NavDisplay(backStack, onBack = { backStack.removeLastOrNull() }, entryDecorators = …, entryProvider = entryProvider { entry<Key> { key -> … } })` |
+| Nav3 deep-link match | `UriDeepLinkMatcher(DeepLinkUri("example://notes/note/{noteId}"), NoteDetailKey.serializer()).match(DeepLinkRequest(uri))?.key` |
 
 ## Verify
 
@@ -246,6 +292,8 @@ Manual run on both platforms (report NOT RUN if no device/simulator):
 4. Expire the session → message, then sign-in; after sign-in the pending deep link opens.
 5. Deep link while signed out → sign-in first, then the target. Unknown URI → no crash.
 6. iOS swipe-back pops one screen; unsaved-changes guard intercepts it.
+7. Android 16 with `targetSdk` 36+: the predictive back gesture previews the previous screen and the
+   unsaved-changes guard still intercepts it.
 
 ## Common mistakes
 
@@ -264,13 +312,20 @@ Manual run on both platforms (report NOT RUN if no device/simulator):
 | Navigating from a ViewModel | Leaks the controller; untestable | Effect → effect handler / shell |
 | Back handler always enabled | Swallows back on every screen state | `isBackEnabled` bound to the state that needs it |
 | `savedStateHandle` result never cleared | Re-applied on every recomposition or return | Reset the key after consuming |
+| `onBackPressed()` override in the Android activity | Not called at `targetSdk` 36 on Android 16+; the guard silently stops working | Navigation-event handler in shared code |
+| Navigation 3 and navigation-compose in one host | Two back-stack owners; back and deep links disagree | One library per host; migrate a graph as its own change |
+| `rememberNavBackStack(StartKey)` without a `SavedStateConfiguration` | That overload needs reflection serialization, which iOS lacks | Register keys polymorphically and pass the configuration |
+| Nav3 without the ViewModel entry decorator | ViewModels outlive the popped entry or are shared between entries | `rememberViewModelStoreNavEntryDecorator()` |
 
 ## Related skills
 
 - `compose-multiplatform-screen` — the screen contract that emits navigation effects.
 - `compose-multiplatform-localization` — localised labels for tabs and titles.
-- [android/skills — navigation](https://github.com/android/skills/tree/main/navigation) — Google's
-  `navigation-3` and `navigation-event` skills for Android-only apps.
+- [android/skills — navigation-3](https://github.com/android/skills/tree/main/navigation/navigation-3)
+  — Google's Navigation 3 skill for Android-only apps; its `modular-koin` recipe shows feature
+  modules contributing entries through Koin.
+- [android/skills — navigation-event](https://github.com/android/skills/tree/main/navigation/navigation-event)
+  — predictive back and `NavigationBackHandler` in Android-only code (host activity, `androidMain`).
 - [chrisbanes/skills](https://github.com/chrisbanes/skills) — `compose-state-and-effects`.
 - [AvdLee/SwiftUI-Agent-Skill](https://github.com/AvdLee/SwiftUI-Agent-Skill) and
   [twostraws/SwiftUI-Agent-Skill](https://github.com/twostraws/SwiftUI-Agent-Skill) — when iOS uses

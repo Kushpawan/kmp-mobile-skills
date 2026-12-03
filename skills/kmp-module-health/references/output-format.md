@@ -36,6 +36,7 @@ is fit for its purpose (for example "not ready to publish: 2 Critical findings")
 | C6 | Tests | |
 | C7 | Build configuration | |
 | C8 | Documentation | |
+| C9 | Toolchain readiness (AGP 10, Kotlin 2.5, CocoaPods, Material 2) | |
 
 ## Findings
 
@@ -53,6 +54,8 @@ Effort: S (under an hour), M (under a day), L (more).
 | `./gradlew :<module>:compileKotlinIosSimulatorArm64` | |
 | `./gradlew :<module>:testAndroidHostTest` | |
 | `./gradlew :<module>:iosSimulatorArm64Test` | |
+| `python3 scripts/module_scan.py --root .` | n signals (by category) / NOT RUN (reason) |
+| `./gradlew :<module>:compileAndroidMain -Pandroid.newDsl=true -Pandroid.builtInKotlin=true` | |
 
 ## Not checked
 
@@ -76,4 +79,5 @@ No files were changed during this audit.
 | F2 | High | C1 | `src/androidUnitTest/` holds 6 test files; module applies `com.android.kotlin.multiplatform.library` | Those tests are ignored; Android coverage is overstated | Move to `src/androidHostTest/`, add `withHostTest {}` | S |
 | F3 | High | C4 | `build.gradle.kts:31` `implementation(project(":feature:profile"))` | Notes cannot ship or change without profile | Navigation callback wired by the app, or a `:core` interface | M |
 | F4 | Medium | C5 | `src/commonMain/.../NotesRepositoryImpl.kt:12` is `public` | Implementation detail becomes API; Swift sees it too | Make it `internal`; enable `explicitApi()` | S |
-| F5 | Low | C8 | No `README.md` in the module | New contributors cannot find entry points | Add purpose, public entry points, how to depend on it | S |
+| F5 | High | C9 | `build.gradle.kts:9` `androidTarget()` with `alias(libs.plugins.androidLibrary)` at line 3 | Deprecation warning on Kotlin 2.5.0 with any AGP; blocks AGP 9 | Move to `com.android.kotlin.multiplatform.library` and `android {}`; sequence in `kmp-toolchain-upgrade` | M |
+| F6 | Low | C8 | No `README.md` in the module | New contributors cannot find entry points | Add purpose, public entry points, how to depend on it | S |

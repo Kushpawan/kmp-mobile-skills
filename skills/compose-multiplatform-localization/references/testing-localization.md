@@ -90,6 +90,10 @@ In Xcode: scheme → Run → Options → App Language / App Region.
   normalise ` `/` ` before comparing whole strings.
 - **UI tests** locate nodes by test tag, never by visible text, so they keep passing in every language.
   Translation correctness is checked by the static check plus per-locale screenshots.
+- **Resource loading in UI and screenshot tests** (Compose Multiplatform 1.13+): before asserting on or
+  capturing resource-backed text, run `waitForIdle()`, then `awaitPendingResourceStateLoads()`
+  (experimental, `@OptIn(ExperimentalResourceApi::class)`), then `waitForIdle()` again. It is a no-op on
+  Android and iOS, where resources load synchronously, and prevents placeholder text in web-target runs.
 - **Fallback:** run once with a language the app does not support; every string must come from
   `values/`.
 

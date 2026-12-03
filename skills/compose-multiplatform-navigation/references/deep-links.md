@@ -9,6 +9,7 @@ Contents
 5. [iOS](#5-ios)
 6. [Declarative shape (ungated destinations)](#6-declarative-shape-ungated-destinations)
 7. [Testing](#7-testing)
+8. [Navigation 3 matching](#8-navigation-3-matching)
 
 ## 1. Choose the shape
 
@@ -243,3 +244,33 @@ Run each link in three app states and report each as PASS / FAIL / NOT RUN:
 2. App in background.
 3. App in foreground on another tab, then rotate (Android) after the link opens — the screen must
    not open a second time.
+
+## 8. Navigation 3 matching
+
+With Navigation3 1.2 (Compose Multiplatform 1.13) the hand-written regex in section 3 can become a
+list of matchers from `androidx.navigation3.runtime.deeplink`, which works in `commonMain` on Android
+and iOS. The inbox (section 2), the platform entry points (sections 4 and 5) and the gated shape stay
+the same; only the parser changes. Nothing in Navigation 3 handles the launching intent for you, so
+forwarding both `onCreate` and `onNewIntent` URIs is correct here.
+
+```kotlin
+private val deepLinkMatchers = listOf(
+    UriDeepLinkMatcher(DeepLinkUri("example://notes/note/{noteId}"), NoteDetailKey.serializer()),
+    UriDeepLinkMatcher(DeepLinkUri("https://example.com/notes/note/{noteId}"), NoteDetailKey.serializer()),
+)
+
+fun parseDeepLink(uri: String): NavKey? {
+    val request = DeepLinkRequest(uri)
+    val key = deepLinkMatchers.firstNotNullOfOrNull { matcher -> matcher.match(request)?.key }
+    // Matching checks shape, not content: still validate ids before they reach a repository.
+    return key?.takeIf { it !is NoteDetailKey || it.noteId.matches(NOTE_ID) }
+}
+
+private val NOTE_ID = Regex("[A-Za-z0-9_-]{1,64}")
+```
+
+- `{name}` placeholders bind to the key's constructor properties by name; query parameters can fill
+  optional properties.
+- `DeepLinkMatcher.withBackStack { … }` builds a synthetic back stack (list, then detail) on a match;
+  check its builder signature in the API reference before use.
+- Keep the unit tests from section 3, expecting keys (`NoteDetailKey("42")`) instead of `DeepLinkTarget`.

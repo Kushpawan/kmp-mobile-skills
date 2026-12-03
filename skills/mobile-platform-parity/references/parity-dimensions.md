@@ -22,6 +22,7 @@ defensible.
 7. [Navigation, deep links and input](#7-navigation-deep-links-and-input)
 8. [Analytics, flags and accessibility](#8-analytics-flags-and-accessibility)
 9. [Security controls](#9-security-controls)
+10. [Platform releases: Android 17 and iOS 27](#10-platform-releases-android-17-and-ios-27)
 
 ## 1. Shared code boundaries
 
@@ -101,3 +102,18 @@ Report these here *and* run `mobile-security-review` when they appear.
 |---|---|---|---|---|---|
 | Security control on one side | Pinning, screenshot protection (`FLAG_SECURE` vs an app-switcher cover), clipboard expiry, backup exclusion or biometric gating present on one platform only | network config, window flags, backup rules | `Info.plist`, scene phase handling, Keychain | High | partial |
 | Logout wipe divergence | One platform clears a store the other leaves behind — a database, Keychain item, cookie store, cache or scheduled notification | logout path, platform cleanup | logout path, platform cleanup | Critical | no |
+
+## 10. Platform releases: Android 17 and iOS 27
+
+Checked 2026-12-03 against the Android 16 and 17 behaviour-change pages, Apple's
+`UIDesignRequiresCompatibility` documentation and WWDC26 session 278. Walk these rows when the app
+targets API 36 or 37 or builds with the iOS 27 SDK. Each OS now forces a default the other platform
+does not, so the question is whether the *user-visible outcome* still matches.
+
+| Lens | Diverges when | Android side | iOS side | Floor | Mech? |
+|---|---|---|---|---|---|
+| Window size and resizing | One side lays out from the window it gets, the other assumes a full-screen phone in portrait. Android: for apps targeting API 37, the opt-out from ignored orientation, resizability and aspect-ratio limits on displays of `sw>=600dp` is gone. iOS 27: iPhone apps are fully resizable on iPad and in iPhone Mirroring, `UIRequiresFullScreen` only gives discrete resizing, and Apple says idiom and orientation should not drive layout | `android:screenOrientation`, `resizeableActivity`, window size class use | `UIScreen.main` / `mainScreen`, `userInterfaceIdiom`, orientation checks, `UIRequiresFullScreen` | High | partial |
+| Native chrome vs Compose content | Native SwiftUI or UIKit bars, tab bars and sheets around Compose Multiplatform content take the Liquid Glass look while the Compose screens keep Material, so iOS mixes two styles and neither matches Android; or the app relies on `UIDesignRequiresCompatibility`, which the system ignores when the app builds for iOS 27 or later | Material theme | `Info.plist` key, native containers around `ComposeUIViewController` | Medium | partial |
+| Back interception | Save-on-back, an unsaved-changes prompt or a back analytics event runs on one path only. Android: at target 36 predictive back is on by default, `onBackPressed` is not called and `KEYCODE_BACK` is not dispatched, so code still hooked there stops silently. iOS: the interactive edge swipe pops the navigation stack without passing through a custom back button | `BackHandler` / `NavigationBackHandler`, `OnBackPressedCallback` | navigation stack, custom back buttons, swipe-back handling | High | partial |
+| SMS one-time codes | iOS fills the code from the keyboard (`textContentType` `.oneTimeCode`) while Android reads SMS another way and the code arrives late. Android 17 holds OTP messages for three hours from apps that are not the intended recipient: WebOTP and SMS Retriever format messages for all apps, and standard SMS OTPs for apps targeting API 37. Default SMS and companion apps are exempt. Google points to the SMS Retriever or SMS User Consent APIs | SMS Retriever / User Consent, `READ_SMS` or receivers | `oneTimeCode` content type on the code field | High | partial |
+| Scene lifecycle | Apple: with the latest SDK, "UIScene lifecycle is now required … Without it, your application will no longer launch". After adopting scenes, foreground and background events go to the scene delegate (or SwiftUI `scenePhase`), so refresh, re-lock or session work left in `applicationDidBecomeActive` and its siblings runs on Android only. **Critical** if the iOS host has no scene lifecycle at all | `ON_START` / `ON_RESUME` observers | `UIApplicationSceneManifest`, scene delegate, `scenePhase`, app delegate lifecycle methods | High | partial |

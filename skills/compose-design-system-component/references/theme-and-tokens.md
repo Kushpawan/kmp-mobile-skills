@@ -182,8 +182,8 @@ internal fun appTypography(): AppTypography {
 }
 ```
 
-Fonts go in `commonMain/composeResources/font/`. Use `sp` (scales with the user's font size), never
-`dp`, for text.
+Fonts go in `commonMain/composeResources/font/`. Use `sp` (scales with the user's font size, and on
+iOS with Dynamic Type from Compose Multiplatform 1.13), never `dp`, for text.
 
 ## 5. Bridging to Material 3
 

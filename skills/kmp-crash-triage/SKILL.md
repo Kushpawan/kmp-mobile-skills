@@ -1,8 +1,8 @@
 ---
 name: kmp-crash-triage
-description: 'Use when a Kotlin Multiplatform app crashes, hangs or is killed on Android or iOS — FATAL EXCEPTION, ANR, SIGABRT, SIGSEGV, EXC_BAD_ACCESS, EXC_BREAKPOINT, "Uncaught Kotlin exception", kfun: frames, an unsymbolicated .ips or .crash file, a tombstone, an obfuscated R8 stack trace, a Crashlytics, Bugsnag or Play Console vitals crash cluster, missing dSYM or mapping.txt, or SQLITE_MISUSE on iOS.'
+description: 'Use when a Kotlin Multiplatform app crashes, hangs or is killed on Android or iOS — FATAL EXCEPTION, SIGABRT, SIGSEGV, EXC_BAD_ACCESS, EXC_BREAKPOINT, "Uncaught Kotlin exception", kfun: frames, an unsymbolicated .ips or .crash file, a tombstone, an obfuscated R8 stack trace, a Crashlytics, Bugsnag or Play vitals crash cluster, missing dSYM or mapping.txt, SQLITE_MISUSE on iOS, an Android 17 memory-limiter kill, a crash after targeting API 37, or an app that stops launching when built with the iOS 27 SDK. Not for Android-only ANRs (anr-audit-and-fix).'
 license: Apache-2.0
-compatibility: Kotlin Multiplatform app with Android and iOS targets. Android steps need adb and the Android SDK command-line tools; iOS steps need macOS with Xcode command-line tools (xcrun, atos, dwarfdump).
+compatibility: Kotlin Multiplatform app with Android and iOS targets. Android steps need adb and the Android SDK command-line tools (optionally the Android CLI for Crashlytics data); iOS steps need macOS with Xcode command-line tools (xcrun, atos, dwarfdump).
 metadata:
   category: debug
   platforms: android, ios
@@ -20,13 +20,22 @@ symbolicated on iOS — because most wrong crash fixes start from a stack nobody
   store consoles.
 - A stack trace that is obfuscated (`a.b.c(Unknown Source)`), unsymbolicated (hex addresses only), or
   ends in `abort()` with no hint of the Kotlin code that threw.
-- Crashes that happen only in release builds, only on iOS, or only after an upgrade.
+- Crashes that happen only in release builds, only on iOS, or only after an upgrade — including a
+  `targetSdk` bump to 37 or a switch to the iOS 27 SDK.
+- The process dies with no crash report: Android low-memory or Android 17 memory-limiter kills, iOS
+  jetsam or watchdog terminations.
+- ANRs whose blocked call is in shared Kotlin code.
 
 ## When not to use
 
 - The app does not crash but shows wrong data or behaviour → `mobile-bug-fix`.
 - The app is slow or the main thread is busy but nothing is killed → `mobile-performance-fix`.
-  ANRs and iOS watchdog kills start here, then move there once the blocking call is known.
+  ANRs, memory kills and iOS watchdog kills start here, then move there once the blocking call or
+  growing allocation is known.
+- An Android-only ANR (the blocked call is in Android host code) → Google's `anr-audit-and-fix`
+  skill (linked below).
+- Koin API errors (`[KOIN-…]` compile errors, `org.koin.core.error.*`) once you know Koin is the
+  cause → Koin's `koin-diagnose` skill (linked below), or `kmp-koin-di` for the app's conventions.
 - A test fails intermittently → `kmp-flaky-test-triage`.
 - The build or link fails → `kmp-build-failure-triage`.
 
@@ -53,6 +62,10 @@ problems are configuration problems.
    `linkerSettings` across **all** frameworks the app links.
 6. **Logger and breadcrumbs.** The project's logger (Kermit, Napier or other) and whether it forwards
    to the crash reporter.
+7. **Platform targets.** Android `targetSdk` and `compileSdk`, and whether `ApplicationExitInfo` is
+   already read anywhere. iOS: the Xcode / SDK version used for release builds, and how the host
+   app starts — SwiftUI `@main App`, or a UIKit app delegate with or without a
+   `UIWindowSceneDelegate`.
 
 ## Workflow
 
@@ -64,7 +77,8 @@ Get one **complete** report per distinct crash signature, with the exact build t
 |---|---|---|
 | Your device / emulator | `adb logcat -b crash -d` | Xcode console (`Uncaught Kotlin exception: …`), crash report from the device |
 | Testers | bug report zip (`adb bugreport`) | `.ips` from Settings → Privacy & Security → Analytics & Improvements → Analytics Data |
-| Production | Play Console Android vitals, Crashlytics / Bugsnag / Sentry | Xcode Organizer → Crashes, the crash reporter |
+| Production | Play Console Android vitals, Crashlytics / Bugsnag / Sentry; `android signals crashes` from the Android CLI (Crashlytics, after `android auth login`) | Xcode Organizer → Crashes, the crash reporter |
+| No crash, process gone | `ApplicationExitInfo` on next launch (low memory, Android 17 memory limiter) | `JetsamEvent_…` logs, Organizer metrics |
 
 For each signature record: app version **and** build number, OS version, device model, affected
 users or count, first version seen, and whether it is foreground or background.
@@ -72,7 +86,7 @@ users or count, first version seen, and whether it is foreground or background.
 Done when you have the full text — every `Caused by:` on Android; the whole report including the
 **Binary Images** section (or `usedImages` in `.ips`) on iOS. Platform details:
 [references/android.md](references/android.md) and
-[references/ios-kotlin-native.md](references/ios-kotlin-native.md).
+[references/ios-symbolication.md](references/ios-symbolication.md).
 
 ### 2. Make the stack readable
 
@@ -80,7 +94,8 @@ Done when you have the full text — every `Caused by:` on Android; the whole re
   mapping from another build gives confident, wrong names.
 - **iOS:** symbolicate with the dSYM whose UUID matches the crashed binary
   (`dwarfdump --uuid` vs. the Binary Images UUID). Use Xcode, `xcrun crashlog`, or `atos` for single
-  addresses. A dynamic Kotlin framework has its **own** dSYM; a static one is inside the app's.
+  addresses; Axiom's `xcsym` tool (linked below) automates dSYM discovery. A dynamic Kotlin
+  framework has its **own** dSYM; a static one is inside the app's.
 
 Done when your own frames show function names (ideally file and line). If symbols are missing,
 fix the upload for the next release and say so — do not guess from addresses.
@@ -90,7 +105,10 @@ fix the upload for the next release and say so — do not guess from addresses.
 Use the table in [Quick reference](#quick-reference). The class decides where to look: a JVM
 exception has its cause in the trace; a Kotlin exception that escaped to Swift shows the abort at
 the call site; a Swift trap points at a force-unwrap or cast; a watchdog or ANR is a blocked main
-thread; a jetsam event is memory.
+thread; a jetsam event or a memory-limiter exit is memory. Kotlin exceptions on iOS:
+[references/ios-kotlin-native.md](references/ios-kotlin-native.md). Threading, casting, SQLite,
+watchdog and iOS 27 launch failures:
+[references/ios-runtime-signatures.md](references/ios-runtime-signatures.md).
 
 ### 4. Locate the frame in shared vs platform code
 
@@ -131,6 +149,8 @@ Fix the code that produced the bad state, not the frame that noticed it. Common 
 | UI touched off the main thread (either platform) | Switch to the main dispatcher / `@MainActor` before UI work; collect UI state on Main |
 | `SQLITE_MISUSE` on iOS with Room's bundled driver | Remove system SQLite (`-lsqlite3`) from that binary — see the iOS reference |
 | Release-only `ClassNotFoundException` / missing serializer | Add the precise keep rule, or remove the reflection |
+| `IllegalAccessException` writing a `static final` field (target 37) | Stop mutating the constant; update the library that does it |
+| iOS app no longer launches after moving to the iOS 27 SDK | Adopt the UIScene lifecycle (`UIWindowSceneDelegate`) — see the iOS runtime reference |
 
 ### 7. Test
 
@@ -151,6 +171,8 @@ Write the failing test first (see `mobile-bug-fix` step 5). Crash-specific patte
   crash from a release-configured build before the next release.
 - On iOS, if Kotlin crashes arrive as bare `abort()` stacks, add CrashKiOS (Crashlytics or Bugsnag)
   or your reporter's KMP integration.
+- On Android, if processes die with no crash event, read `ApplicationExitInfo` on startup and
+  report memory-limiter and low-memory exits as non-fatals (Android reference, section 9).
 
 ## Quick reference
 
@@ -158,6 +180,9 @@ Write the failing test first (see `mobile-bug-fix` step 5). Crash-specific patte
 |---|---|---|
 | `FATAL EXCEPTION: main` / `AndroidRuntime` | Uncaught JVM exception | The **last** `Caused by:` and its first frame in your package |
 | `ANR in com.example.app` | Main thread blocked ~5 s on input | ANR trace main thread — see the Android reference |
+| `ApplicationExitInfo` `REASON_OTHER`, description contains `MemoryLimiter:AnonSwap` | Android 17 memory limiter ended the session | Memory growth → `mobile-performance-fix`; `adb shell am memory-limiter status` |
+| `IllegalAccessException` from a reflective field write, target 37 | `static final` fields are unmodifiable on Android 17 | The library or code doing the reflection |
+| `IllegalArgumentException: RemoteViews for widget update exceeds maximum bitmap memory usage` | Widget bitmap budget, target 37 | Widget bitmap sizes; `adb shell dumpsys appwidget` |
 | `Fatal signal 11 (SIGSEGV)` + tombstone | Native crash in a `.so` | `ndk-stack` with unstripped libraries |
 | Obfuscated `a.b.c(Unknown Source)` | R8 release build | `retrace` with that build's `mapping.txt` |
 | `Uncaught Kotlin exception:` + `EXC_CRASH (SIGABRT)` | Kotlin exception escaped (to Swift, a coroutine root, or a thread) | Console / reporter Kotlin stack; `@Throws`; coroutine handlers |
@@ -165,6 +190,7 @@ Write the failing test first (see `mobile-bug-fix` step 5). Crash-specific patte
 | `EXC_BAD_ACCESS (SIGSEGV / SIGBUS)` | Invalid memory access | Interop pointers, use-after-free, threading on ObjC objects |
 | `0x8badf00d` in Termination Reason | iOS watchdog: launch or main thread too slow | Main-thread work → `mobile-performance-fix` |
 | `JetsamEvent_…` log | iOS killed the app for memory | Memory growth → `mobile-performance-fix` |
+| App does not launch, only when built with the iOS 27 SDK | No UIScene lifecycle in the host app | Scene manifest and scene delegate — iOS runtime reference |
 | `SQLITE_MISUSE` / error code 21 on iOS only | Two SQLite copies in one app, or a closed connection used | The iOS reference, SQLite section |
 | `_dispatch_assert_queue_fail` (typical) | Swift runtime isolation check: main-actor code ran off main | Thread a Kotlin callback arrives on |
 | `InvalidMutabilityException`, `IncorrectDereferenceException` | Legacy Kotlin/Native memory model | Upgrade Kotlin; the old model was removed in Kotlin 1.9.20 |
@@ -187,6 +213,9 @@ xcrun crashlog MyApp-2025-01-01-120000.ips
 ./gradlew :composeApp:assembleRelease            # release-only crashes: R8 config still builds
 xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Release \
   -destination 'generic/platform=iOS Simulator' build
+# iOS 27 SDK launch failure: build with Xcode 27, then launch on a simulator and a device
+# Memory-limiter kill (Android 17 device that imposes limits): reproduce under a tighter limit
+adb shell am memory-limiter manual <pid> <limit-in-MB>
 ```
 
 Also report: the reproduction no longer crashes on the crashing platform (PASS / FAIL / NOT RUN),
@@ -203,6 +232,8 @@ and the other platform still works on the same path.
 | Fixing with `try/catch` around the call site | Hides the bug; in coroutines also eats `CancellationException` | Fix the producer; rethrow cancellation |
 | Assuming iOS behaves like Android for exceptions | Android crashes with a JVM trace; Kotlin/Native aborts at the boundary | Design the Swift-facing API to return errors |
 | Converting `.ips` JSON numbers directly | `base` and `imageOffset` are decimal in JSON | Convert to hex before `atos`; or use `xcrun crashlog` |
+| Treating every `REASON_OTHER` exit as a memory-limiter kill | Many exits share that reason | Match `MemoryLimiter:AnonSwap` in the description |
+| Writing new crash collection on MetricKit APIs marked for deprecation | Apple is rebuilding MetricKit (WWDC26) | Check Apple's current MetricKit docs first; keep existing collection working |
 | Debugging only with the debugger attached | Xcode intercepts the crash, no report is written | Detach (Debug → Detach) to let the OS write the report |
 
 ## Related skills
@@ -212,7 +243,10 @@ and the other platform still works on the same path.
 - `kmp-build-failure-triage` — link errors, duplicate or missing symbols.
 - `mobile-platform-parity` — exceptions that behave differently on the two platforms.
 - `mobile-release` — symbol and mapping upload as part of shipping.
-- [android/skills `performance/anr-audit-and-fix`](https://github.com/android/skills/tree/main/performance/anr-audit-and-fix) — ANR trace diagnosis (link, not duplicated here).
-- [CharlesWiltgen/Axiom `axiom-analyze-crash`](https://github.com/CharlesWiltgen/Axiom/tree/main/axiom-codex/skills/axiom-analyze-crash) — deeper `.ips`, MetricKit and `.xccrashpoint` analysis for the Swift side.
+- `kmp-koin-di` — the app's Koin conventions.
+- [android/skills `performance/anr-audit-and-fix`](https://github.com/android/skills/tree/main/performance/anr-audit-and-fix) — ANR trace diagnosis, and Android-only ANRs (link, not duplicated here).
+- [android/skills `devtools/android-cli`](https://github.com/android/skills/tree/main/devtools/android-cli) — `android signals` for Crashlytics crashes, ANRs and heap dumps.
+- [InsertKoinIO/koin-skills `koin-diagnose`](https://github.com/InsertKoinIO/koin-skills/tree/main/skills/koin-diagnose) — `[KOIN-…]` compile errors and `org.koin.core.error.*` exceptions.
+- [CharlesWiltgen/Axiom `axiom-analyze-crash`](https://github.com/CharlesWiltgen/Axiom/tree/main/axiom-codex/skills/axiom-analyze-crash) and the [`xcsym`](https://github.com/CharlesWiltgen/Axiom/tree/main/tools/xcsym) symbolication tool (MIT, linked) — deeper `.ips`, MetricKit and `.xccrashpoint` analysis for the Swift side.
 - [touchlab/CrashKiOS](https://github.com/touchlab/CrashKiOS) — Kotlin stacks for iOS crashes in Crashlytics and Bugsnag.
 - [Kotlin/Native debugging](https://kotlinlang.org/docs/native-debugging.html) — dSYMs, LLDB and `kfun:` breakpoints.

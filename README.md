@@ -62,9 +62,9 @@ In Claude Code you can also call a skill directly, e.g. `/kmp-mobile-skills:kmp-
 
 | Skill | Platforms | Use it when |
 |---|---|---|
-| [`compose-design-system-component`](skills/compose-design-system-component/SKILL.md) | android + ios | creating or changing a reusable Compose Multiplatform design-system component — button, text field, chip, card, badge, avatar, dialog — or theme tokens: variant and size… |
+| [`compose-design-system-component`](skills/compose-design-system-component/SKILL.md) | android + ios | creating or changing a reusable Compose Multiplatform design-system component — button, text field (TextFieldState), chip, card, badge, avatar, dialog — or theme tokens… |
 | [`compose-multiplatform-localization`](skills/compose-multiplatform-localization/SKILL.md) | android + ios | localising a Compose Multiplatform app — composeResources strings.xml, values-fr / values-b+zh+Hans folders, plurals, string arrays, stringResource… |
-| [`compose-multiplatform-navigation`](skills/compose-multiplatform-navigation/SKILL.md) | android + ios | building or debugging navigation in Compose Multiplatform commonMain — type-safe @Serializable routes, NavHost, nested graphs, splash/login gate, session expiry, bottom… |
+| [`compose-multiplatform-navigation`](skills/compose-multiplatform-navigation/SKILL.md) | android + ios | building or debugging navigation in Compose Multiplatform commonMain — Navigation 3 (NavDisplay, NavKey, back stack you own) or navigation-compose (NavHost, typed… |
 | [`compose-multiplatform-screen`](skills/compose-multiplatform-screen/SKILL.md) | android + ios | adding or extending a Compose Multiplatform screen in commonMain — a new screen, ViewModel, UiState, actions/intents, one-shot side effects (navigate, snackbar), MVI or… |
 | [`figma-to-mobile-ui`](skills/figma-to-mobile-ui/SKILL.md) | android + ios | implementing a Figma frame, screen or component as Compose Multiplatform or SwiftUI code in a Kotlin Multiplatform app — a figma.com/design link, "build this from… |
 
@@ -99,7 +99,7 @@ In Claude Code you can also call a skill directly, e.g. `/kmp-mobile-skills:kmp-
 | Skill | Platforms | Use it when |
 |---|---|---|
 | [`kmp-build-failure-triage`](skills/kmp-build-failure-triage/SKILL.md) | android + ios | a Kotlin Multiplatform build fails on Android or iOS — Gradle, KSP, Kotlin/Native link or Xcode errors such as "Undefined symbols for architecture arm64", "framework not… |
-| [`kmp-crash-triage`](skills/kmp-crash-triage/SKILL.md) | android + ios | a Kotlin Multiplatform app crashes, hangs or is killed on Android or iOS — FATAL EXCEPTION, ANR, SIGABRT, SIGSEGV, EXC_BAD_ACCESS, EXC_BREAKPOINT, "Uncaught Kotlin… |
+| [`kmp-crash-triage`](skills/kmp-crash-triage/SKILL.md) | android + ios | a Kotlin Multiplatform app crashes, hangs or is killed on Android or iOS — FATAL EXCEPTION, SIGABRT, SIGSEGV, EXC_BAD_ACCESS, EXC_BREAKPOINT, "Uncaught Kotlin… |
 | [`kmp-flaky-test-triage`](skills/kmp-flaky-test-triage/SKILL.md) | android + ios | a Kotlin Multiplatform test is flaky — passes and fails without code changes, fails only on CI, only on iOS or Kotlin/Native, only with the whole suite or in another… |
 | [`mobile-bug-fix`](skills/mobile-bug-fix/SKILL.md) | android + ios | asked to fix a bug, defect, regression or issue in a Kotlin Multiplatform (Android + iOS) app — "fix this bug", "this broke after the update", wrong data on screen, a… |
 
@@ -107,16 +107,17 @@ In Claude Code you can also call a skill directly, e.g. `/kmp-mobile-skills:kmp-
 
 | Skill | Platforms | Use it when |
 |---|---|---|
-| [`mobile-performance-fix`](skills/mobile-performance-fix/SKILL.md) | android + ios | a Kotlin Multiplatform (Android + iOS) app is slow, laggy or janky, drops frames while scrolling, starts slowly, keeps a loader spinning after a tap, freezes (ANR, iOS… |
+| [`mobile-performance-fix`](skills/mobile-performance-fix/SKILL.md) | android + ios | a Kotlin Multiplatform (Android + iOS) app is slow, laggy or janky, drops frames, starts slowly, keeps a loader spinning after a tap, freezes (iOS hang, watchdog… |
 
 ### Review
 
 | Skill | Platforms | Use it when |
 |---|---|---|
 | [`kmp-code-review`](skills/kmp-code-review/SKILL.md) | android + ios | asked to review local Kotlin Multiplatform, Kotlin, Compose or Swift changes before opening a pull request — "review my changes", "review this branch", "pre-PR review"… |
+| [`kmp-dependency-security`](skills/kmp-dependency-security/SKILL.md) | android + ios | auditing or hardening the dependency supply chain of a Kotlin Multiplatform app across Gradle and SwiftPM - gradle/verification-metadata.xml, "Dependency verification… |
 | [`kmp-module-health`](skills/kmp-module-health/SKILL.md) | android + ios | asked to audit, health-check or assess a Kotlin Multiplatform module or library before a release, refactor or handover - platform imports leaking into commonMain… |
 | [`mobile-platform-parity`](skills/mobile-platform-parity/SKILL.md) | android + ios | a change touches only one platform of a Kotlin Multiplatform app — androidMain, iosMain, Swift or SwiftUI, an Android or iOS host app — or when Android and iOS behave… |
-| [`mobile-security-review`](skills/mobile-security-review/SKILL.md) | android + ios | reviewing a Kotlin Multiplatform, Android or iOS app or change for security — API keys or secrets in source, BuildConfig or Info.plist, tokens or PII in logs, cleartext… |
+| [`mobile-security-review`](skills/mobile-security-review/SKILL.md) | android + ios | reviewing a Kotlin Multiplatform, Android or iOS app or change for security — secrets in source, BuildConfig or Info.plist, tokens or PII in logs, cleartext, ATS… |
 
 ### Plan and implement
 
@@ -144,7 +145,7 @@ In Claude Code you can also call a skill directly, e.g. `/kmp-mobile-skills:kmp-
 |---|---|---|
 | [`kmp-dev-machine-cleanup`](skills/kmp-dev-machine-cleanup/SKILL.md) | android + ios | a macOS machine used for Kotlin Multiplatform, Android or iOS development is slow, swapping, or out of disk - "Mac is slow", "free RAM", "free disk space", "clean… |
 
-_35 skills. Generated by `scripts/sync_manifests.py`; do not edit by hand._
+_36 skills. Generated by `scripts/sync_manifests.py`; do not edit by hand._
 
 <!-- catalog:end -->
 

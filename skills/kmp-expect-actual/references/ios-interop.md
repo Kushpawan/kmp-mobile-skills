@@ -129,7 +129,8 @@ to use from any thread.
 
 Kotlin/Native calls Objective-C. APIs that exist only in Swift (WidgetKit's `WidgetCenter`, StoreKit 2,
 CryptoKit, SwiftData) are not reachable from `iosMain`. Declare the interface in `commonMain`,
-implement it in Swift, and hand the instance to Kotlin at startup.
+implement it in Swift, and hand the instance to Kotlin at startup. SwiftPM import does not change
+this: it brings in Objective-C APIs and Swift code marked `@objc`, not pure Swift.
 
 ```kotlin
 // commonMain

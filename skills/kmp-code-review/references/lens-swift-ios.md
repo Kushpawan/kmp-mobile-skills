@@ -10,6 +10,12 @@ violation; *Applies when* states a condition. *Floor* — minimum severity. *Mec
 compiler (with strict concurrency checking), SwiftLint or Xcode's runtime checkers can catch it;
 `partial`: a grep finds candidates; `no`: needs reading.
 
+**Baseline.** Swift 6.4 with Xcode 27 and the iOS 27 SDK. Read the target's `SWIFT_VERSION`,
+`SWIFT_DEFAULT_ACTOR_ISOLATION`, `SWIFT_APPROACHABLE_CONCURRENCY` and `SWIFT_STRICT_CONCURRENCY` (or
+`swiftSettings` in `Package.swift`) before applying §1: Xcode 26 and later app templates default to
+`MainActor` isolation with approachable concurrency on, while older targets stay `nonisolated`.
+Rows in §8 apply when the app builds with the iOS 27 SDK.
+
 ## Contents
 
 1. [Concurrency](#1-concurrency)
@@ -19,6 +25,7 @@ compiler (with strict concurrency checking), SwiftLint or Xcode's runtime checke
 5. [Data, files and networking](#5-data-files-and-networking)
 6. [Accessibility and UI tests](#6-accessibility-and-ui-tests)
 7. [Design tokens and native components](#7-design-tokens-and-native-components)
+8. [iOS 27 SDK: scenes and resizable windows](#8-ios-27-sdk-scenes-and-resizable-windows)
 
 ## 1. Concurrency
 
@@ -29,6 +36,8 @@ compiler (with strict concurrency checking), SwiftLint or Xcode's runtime checke
 | Main-queue deadlock | `DispatchQueue.main.sync` reachable from the main thread | Critical | partial — grep |
 | Actor isolation bypassed | Mutable shared state in a class used from several tasks with no actor or `@MainActor`, hidden behind `@unchecked Sendable` or `nonisolated(unsafe)` | High | yes — Swift 6 language mode or `SWIFT_STRICT_CONCURRENCY = complete` |
 | Detached task loses context | `Task.detached` used where a child `Task { }` was meant — loses actor isolation, priority and cancellation from the parent | Medium | partial |
+| Heavy work not `@concurrent` | Decoding, image, crypto or file work in a `nonisolated async` function that is meant to leave the main actor. With approachable concurrency on, such a function runs on the caller's actor, so called from `@MainActor` code it blocks the UI. Mark it `@concurrent`. *Applies when* `SWIFT_APPROACHABLE_CONCURRENCY = YES` or the `NonisolatedNonsendingByDefault` upcoming feature is on | High | no |
+| Kotlin object crosses isolation | A Kotlin framework object (non-`Sendable` in Swift) passed into `@concurrent`, `nonisolated` or `Task.detached` code, or a Sendable diagnostic on it silenced with `@unchecked Sendable` or `nonisolated(unsafe)`. Swift cannot check a Kotlin class's thread safety, so silencing the diagnostic hides real races on mutable Kotlin state. Confine them to one actor (usually the `@MainActor` model); use `@preconcurrency import` for an Objective-C framework | High | yes — Swift 6 language mode |
 
 ## 2. Memory and lifecycle
 
@@ -90,3 +99,18 @@ SwiftUI.
 | Font bypasses the type scale | `.font(.system(...))`, `.font(.title)` or `.font(.headline)` where the project's text styles exist | Medium | yes — grep |
 | SF Symbol sized with a font | `.font(.system(size:))` on an `Image` where `.imageScale` or the project's icon sizing applies | Low | yes — grep |
 | Static palette in a themed view | A light-theme-only colour in a view that must follow light and dark mode, where an environment-provided themed colour exists | Medium | no |
+
+## 8. iOS 27 SDK: scenes and resizable windows
+
+From the iOS 27 SDK, iPhone apps resize on iPad and in iPhone Mirroring and still report the phone
+idiom ([WWDC26 session 278](https://developer.apple.com/videos/play/wwdc2026/278/)). These rows cover
+Swift sources, `Info.plist` and the Xcode build settings that set the same keys
+(`INFOPLIST_KEY_*`). For `UIScreen.mainScreen` in Kotlin `iosMain`, see the Kotlin lens §3.
+
+| Lens | What a hit looks like | Floor | Mech? |
+|---|---|---|---|
+| Missing scene lifecycle | A UIKit host — often an `AppDelegate` that builds a `UIWindow` around `ComposeUIViewController` — with no `UIApplicationSceneManifest` and no `UIWindowSceneDelegate`. Apple: built with the latest SDK, the app "will no longer launch". A SwiftUI `App` already uses scenes | Critical | partial — grep `Info.plist` and the delegates |
+| Main screen reference | `UIScreen.main` for bounds, scale or size. In iPhone Mirroring or on an external display it is the wrong screen. Use `view.window?.windowScene?.screen`, `traitCollection.displayScale`, the scene's effective geometry, or the view's own size | High | yes — grep `UIScreen.main` |
+| Idiom or orientation drives layout | `UIDevice.current.userInterfaceIdiom`, the `userInterfaceIdiom` trait or interface orientation used to choose a layout. A resized iPhone app keeps the phone idiom, and orientation is ignored in resizable environments. Use size classes and the available size | High | partial — grep |
+| Requires full screen key | `UIRequiresFullScreen` (or `INFOPLIST_KEY_UIRequiresFullScreen`) set. Deprecated since iPadOS 26; from iOS and iPadOS 27 it no longer opts out of resizing and gives discrete resizing instead. Support resizing and remove the key; to keep it for older OS versions, add `UIRequiresFullScreenIgnoredStartingWithVersion` ([TN3192](https://developer.apple.com/tutorials/data/documentation/technotes/tn3192-migrating-your-app-from-the-deprecated-uirequiresfullscreen-key.md)) | Medium | yes — grep |
+| Design compatibility key | `UIDesignRequiresCompatibility = YES` to keep the pre-Liquid Glass look. The system ignores the key when the app builds for iOS 27 or later ([key reference](https://developer.apple.com/documentation/bundleresources/information-property-list/uidesignrequirescompatibility)), so native chrome changes anyway. Compare it with the Compose screens, which draw their own Material styling | Medium | yes — grep |

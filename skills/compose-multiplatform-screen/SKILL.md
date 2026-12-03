@@ -1,8 +1,8 @@
 ---
 name: compose-multiplatform-screen
-description: Use when adding or extending a Compose Multiplatform screen in commonMain — a new screen, ViewModel, UiState, actions/intents, one-shot side effects (navigate, snackbar), MVI or MVVM presentation, collectAsStateWithLifecycle, koinViewModel, testTag objects, @Preview of screen states, or ViewModel unit tests. Also for effects lost or delivered twice, state not updating, or navigation fired from a ViewModel.
+description: Use when adding or extending a Compose Multiplatform screen in commonMain — a new screen, ViewModel, UiState, actions/intents, one-shot side effects (navigate, snackbar), MVI or MVVM presentation, collectAsStateWithLifecycle, koinViewModel, testTag objects, @Preview of screen states, ViewModel unit tests, edge-to-edge insets, window size classes, resizable windows on Android and iOS. Also for effects lost or delivered twice, state not updating, navigation fired from a ViewModel, content under the status bar, a layout that breaks when the window is resized.
 license: Apache-2.0
-compatibility: Kotlin Multiplatform project with Compose Multiplatform 1.8+ and the multiplatform lifecycle-viewmodel / lifecycle-runtime-compose libraries. Commands assume Gradle with Android and iOS targets.
+compatibility: Kotlin Multiplatform project with Compose Multiplatform 1.8+ and the multiplatform lifecycle-viewmodel / lifecycle-runtime-compose libraries (Compose Multiplatform 1.13 needs Kotlin 2.4.20 and Android compileSdk 37.1). Commands assume Gradle with Android and iOS targets.
 metadata:
   category: ui
   platforms: android, ios
@@ -48,8 +48,12 @@ Do not write code until you can answer each question from the repository itself.
    token names for colours/spacing/typography.
 7. **Tags and tests.** Existing `*TestTags` objects and their string format; test libraries
    (`kotlin.test`, `kotlinx-coroutines-test`, Turbine); test naming convention.
-8. **Versions.** `gradle/libs.versions.toml`: Compose Multiplatform version decides the preview
-   import (see Quick reference).
+8. **Versions and platform targets.** `gradle/libs.versions.toml`: the Compose Multiplatform version
+   decides the preview import (see Quick reference) and which APIs below exist. Compose
+   Multiplatform 1.13 requires Kotlin 2.4.20 (2.4.0 minimum for Kotlin/Native), Android
+   `compileSdk` 37.1 and `minSdk` 24 (its CHANGELOG, "Migration Notes"); a project pinned below that
+   cannot take 1.13-only APIs. Note the Android `targetSdk` (insets, step 3) and whether a window-size
+   helper already exists (`WindowSizeClass`, `currentWindowAdaptiveInfo*`, a project wrapper).
 
 **Rules that follow from Step 0**
 
@@ -131,6 +135,31 @@ fun NoteEditorScreen(
 - Use `collectAsStateWithLifecycle()` (lifecycle-runtime-compose), not `collectAsState()`: it
   stops collecting while the host is below `STARTED`.
 
+**Layout rules for every view**
+
+- **Insets.** Android 16 with `targetSdk` 36 draws edge-to-edge and the opt-out
+  (`windowOptOutEdgeToEdgeEnforcement`) is disabled. Pass `Scaffold`'s `innerPadding` to the content,
+  or use `WindowInsets.safeDrawing` / `Modifier.imePadding()`; the same insets cover the iOS safe area.
+  Android host-app setup (`enableEdgeToEdge()`, bar contrast) → Google's `edge-to-edge` skill.
+- **Window size, not device type.** At `targetSdk` 36 Android ignores orientation, resizability and
+  aspect-ratio restrictions on large screens (sw ≥ 600dp); the opt-out ends at `targetSdk` 37. iOS 27
+  makes iPhone apps resizable (iPhone apps on iPad, iPhone Mirroring). Branch layout in `commonMain` on
+  the window size class, never on orientation, platform or "is tablet", so the same code runs on both
+  platforms and survives a live resize. Compose Multiplatform documents
+  `currentWindowAdaptiveInfoV2().windowSizeClass` from
+  `org.jetbrains.compose.material3.adaptive:adaptive`; use the project's helper if it has one.
+- **Cheap derived UI state.** For a condition read from fast-changing state (scroll offset past a
+  threshold, an animation fraction), Compose 1.13 adds `computedStateOf { }`; Google recommends it
+  over `derivedStateOf` unless the calculation is heavy or benefits from caching. It is in the common
+  runtime used by Compose Multiplatform 1.13; on older versions keep `derivedStateOf`. Business-derived
+  flags still belong in `UiState`.
+- **Text input.** Compose 1.13 deprecates value-based `BasicTextField` and `VisualTransformation` (use
+  `TextFieldState` with `InputTransformation`/`OutputTransformation`); Material3 1.5.0 keeps its
+  value-based `TextField` overloads for now. Extending a screen: keep its existing text-field shape.
+  New state-based fields: hold `rememberTextFieldState()` in the view and send changes as actions
+  (`snapshotFlow { state.text.toString() }`), unless the project already allows `TextFieldState` in
+  ViewModels — it brings a Compose foundation import into the ViewModel.
+
 Done when the view can be called from a preview with a literal `UiState` and a no-op lambda.
 
 ### 4. Add TestTags and semantics
@@ -158,6 +187,7 @@ object NoteEditorTestTags {
 - Wrap in the app theme (`AppTheme { }`), not a bare `MaterialTheme`, so tokens resolve.
 - Previews in `commonMain` need an Android target; they render in Android Studio / IntelliJ with
   the Kotlin Multiplatform plugin.
+- Add a preview at a compact and an expanded width when the layout branches on window size.
 
 ### 6. Register DI and the route
 
@@ -193,6 +223,9 @@ Full code for every step — base class, screen, previews, Koin module, fake, te
 | Preview annotation, CMP < 1.10 | `org.jetbrains.compose.ui.tooling.preview.Preview` (deprecated from 1.10) |
 | Intercept back (unsaved changes) | see `compose-multiplatform-navigation` → back handling |
 | Test main dispatcher | `kotlinx.coroutines.test.setMain` / `resetMain` |
+| Window size class (CMP docs) | `currentWindowAdaptiveInfoV2().windowSizeClass` (`androidx.compose.material3.adaptive`) |
+| System-bar / safe-area insets | `Scaffold` `innerPadding`, `WindowInsets.safeDrawing`, `Modifier.imePadding()` |
+| Cheap derived condition, Compose 1.13+ | `computedStateOf { listState.firstVisibleItemIndex > 0 }` |
 
 | Effect transport | Delivery | Use when |
 |---|---|---|
@@ -218,7 +251,17 @@ Use `./gradlew :shared:tasks --all | grep -i test` if the task names differ. Als
 
 - `grep -rn "androidx.compose" <logic package>` returns nothing for the ViewModel files.
 - Every interactive element in the new view has a `testTag` from the screen's `TestTags` object.
-- Previews render (open the file in the IDE) — report NOT RUN if no IDE is available.
+- Previews render. Optional headless check when Google's Android CLI is installed
+  (`command -v android`): `android preview list` / `android preview render` render `@Preview`
+  functions to PNG without a device. Not verified on Kotlin Multiplatform modules (shared module on the
+  Android-KMP plugin plus a separate `androidApp`); if it fails, use `android studio
+  render-compose-preview` with Android Studio open, or open the file in the IDE. Report NOT RUN if
+  neither is available.
+- Resize check: Android resizable emulator or split screen, and on iOS 27 a resized iPhone window
+  (iPhone app on iPad or iPhone Mirroring). The layout switches at the size-class breakpoint and input
+  and scroll position survive. Report NOT RUN without a device or simulator.
+- Largest text size: Android font scale 200% and, on Compose Multiplatform 1.13+ (which follows iOS
+  Dynamic Type), the largest iOS accessibility text size. Nothing clips or overlaps.
 
 ## Common mistakes
 
@@ -238,6 +281,9 @@ Use `./gradlew :shared:tasks --all | grep -i test` if the task names differ. Als
 | Debounce or async work between `onValueChange` and the text field's value | Lost keystrokes, cursor jumps | Keep the text update synchronous; debounce side work (search) separately |
 | Effect test collects after the action | Misses the emission or becomes flaky | Start the collector first, then act, then `advanceUntilIdle()` |
 | Mixing idioms when extending an old screen | Two state sources, two event channels | Stay in the screen's existing idiom |
+| Content not padded by `innerPadding` / insets | Under the status bar or gesture bar at `targetSdk` 36; under the notch on iOS | Apply `innerPadding` or `WindowInsets.safeDrawing` |
+| Layout chosen by orientation, platform or "is tablet" | Wrong on resized iPhone windows (iOS 27) and on large screens at `targetSdk` 36+ | Window size class in `commonMain` |
+| `derivedStateOf` for a cheap boolean on scroll position (Compose 1.13+) | Caching overhead on every scroll frame | `computedStateOf`; keep `derivedStateOf` for heavy work |
 
 ## Related skills
 
@@ -249,4 +295,10 @@ Use `./gradlew :shared:tasks --all | grep -i test` if the task names differ. Als
   `kotlin-concurrency-and-flow`, `compose-ui-testing-patterns`.
 - [Meet-Miyani/compose-skill](https://github.com/Meet-Miyani/compose-skill) — an opinionated
   Compose/CMP architecture skill set.
-- [android/skills](https://github.com/android/skills) — Jetpack Compose skills for Android-only apps.
+- [android/skills](https://github.com/android/skills) — Jetpack Compose skills for Android-only apps,
+  including [edge-to-edge](https://github.com/android/skills/tree/main/system/edge-to-edge) (host-app
+  insets and system bars) and [adaptive](https://github.com/android/skills/tree/main/jetpack-compose/adaptive)
+  (size classes, foldables, desktop input).
+- Apple's `app-resizability` skill ships with Xcode 27.1+ and is exported with
+  `xcrun agent skills export --output-dir <dir>`; use it for the iOS host app's resizing behaviour
+  (scene setup, `UIRequiresFullScreen`). It is not redistributed here.

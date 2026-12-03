@@ -1,6 +1,6 @@
 ---
 name: kmp-expect-actual
-description: Use when Kotlin Multiplatform shared code needs a platform API or platform-specific behaviour - expect/actual declarations, a missing or "no corresponding actual declaration" error, androidMain or iosMain implementations, platform.Foundation or platform.UIKit interop, Android Context in shared code, the expect/actual classes Beta warning (-Xexpect-actual-classes), or choosing between expect/actual and an interface bound in DI.
+description: Use when Kotlin Multiplatform shared code needs a platform API or platform-specific behaviour - expect/actual declarations, a missing or "no corresponding actual declaration" error, androidMain or iosMain implementations, platform.Foundation or platform.UIKit interop, Android Context in shared code, the expect/actual classes Beta warning (-Xexpect-actual-classes), a Swift package or third-party iOS SDK in iosMain (swiftPMDependencies), UIScreen.mainScreen or idiom checks in an iOS actual, context parameters as a platform seam, or choosing between expect/actual and an interface bound in DI.
 license: Apache-2.0
 compatibility: Kotlin Multiplatform Gradle project on Kotlin 2.x. Compiling iosMain needs macOS with Xcode.
 metadata:
@@ -41,6 +41,10 @@ find . -type d -name '*Main' -path '*/src/*' -not -path '*/build/*' \
 grep -rnE 'platformModule|expect val .*Module' --include='*.kt' .   # platform DI modules
 grep -rn 'Xexpect-actual-classes' --include='*.gradle.kts' .
 grep -rnE 'androidContext\(|applicationContext|lateinit var .*Context' --include='*.kt' . | head
+grep -rnE 'swiftPMDependencies|cocoapods' --include='*.gradle.kts' . | grep -v /build/   # how iosMain reaches iOS SDKs
+grep -rnE 'UIScreen\.mainScreen|userInterfaceIdiom' --include='*.kt' . | grep -v /build/ # iOS 27 resizing risks
+grep -rnE '^\s*context\(' --include='*.kt' . | grep -v /build/ | head                   # context parameters in use
+grep -nE '^kotlin *=' gradle/libs.versions.toml
 ```
 
 | Record | Why it matters |
@@ -51,7 +55,9 @@ grep -rnE 'androidContext\(|applicationContext|lateinit var .*Context' --include
 | How Android gets a `Context`: Koin `androidContext()`, a holder set in `Application`, `androidx.startup` | Reuse it; never add a second mechanism |
 | DI framework and where platform bindings live | Bind the new implementation next to the existing ones |
 | KMP libraries already present (DataStore, multiplatform-settings, kotlinx-io, Okio, kotlinx-datetime) | They may already solve the problem |
-| Whether `-Xexpect-actual-classes` is set | Tells you if `expect class` is an accepted idiom here |
+| Whether `-Xexpect-actual-classes` is set, and where | Tells you if `expect class` is an accepted idiom here; on Kotlin 2.5 it must be in `compilerOptions`, not the Swift export block |
+| How `iosMain` reaches third-party iOS SDKs: CocoaPods, SwiftPM import (`swiftPMDependencies`), or Swift implementing a Kotlin interface | Add the new SDK the same way; never add a second integration |
+| Kotlin version | Context parameters are Stable only from 2.4.0; SwiftPM import is Beta from 2.5.0 |
 
 ## Decision table
 
@@ -63,11 +69,17 @@ grep -rnE 'androidContext\(|applicationContext|lateinit var .*Context' --include
 | A singleton with no constructor parameters | Usually an interface + DI `single`; `expect object` only if the project does this already | Beta |
 | An annotation needed on some platforms only (for example a parcelize marker) | `@OptionalExpectation expect annotation class` | Beta (opt-in) |
 | The iOS side needs a Swift-only API (WidgetKit, StoreKit 2, CryptoKit) | `interface` in `commonMain`, implemented in Swift, passed in at startup | Stable |
+| The iOS side needs a third-party SDK with an Objective-C API, shipped as a Swift package | `interface` in `commonMain`; the iOS class calls the SDK imported with `swiftPMDependencies` | SwiftPM import Beta (Kotlin 2.5.0) |
+| Many common functions need the same platform-backed service and threading it through every parameter list is noise | The same `interface`, required as a context parameter (`context(drafts: NoteDraftStore)`) | Stable since Kotlin 2.4.0 |
 
 Expected and actual *classes* — which includes objects, interfaces, enums, annotations and actual type
-aliases — are Beta; the compiler warns until you add `-Xexpect-actual-classes`. The Kotlin docs
-recommend interfaces in simple cases because they allow more than one implementation per platform
-and trivial fakes in tests.
+aliases — are Beta; the compiler warns until you add `-Xexpect-actual-classes`. Checked against the
+Kotlin docs on 2026-12-03: this is still true on Kotlin 2.5.0, and the flag still belongs in the
+module's `kotlin { compilerOptions { } }`. What 2.5.0 removed is the old Swift export block's
+`configure { freeCompilerArgs.add("-Xexpect-actual-classes") }`: the new `export { swift { } }` DSL
+has no compiler-argument API, so a project that passed the flag there moves it to module-level
+`compilerOptions`. The Kotlin docs recommend interfaces in simple cases because they allow more than
+one implementation per platform and trivial fakes in tests.
 
 ## Workflow
 
@@ -75,8 +87,9 @@ and trivial fakes in tests.
 
 Check, in order: the Kotlin standard library (for example `kotlin.uuid.Uuid` since 2.0.20 and
 `kotlin.time.Clock` since 2.1.20, both opt-in in the versions that introduced them), kotlinx
-libraries, KMP libraries already in the catalog, then [klibs.io](https://klibs.io). Done when you can
-name why none fits. If one fits, stop and use it.
+libraries, KMP libraries already in the catalog, then [klibs.io](https://klibs.io). For a third-party
+iOS SDK (analytics, maps, crash reporting), check whether the project already pulls it in through
+CocoaPods or `swiftPMDependencies`. Done when you can name why none fits. If one fits, stop and use it.
 
 ### 2. Write the common contract
 
@@ -136,8 +149,10 @@ internal class IosNoteDraftStore(
 Objective-C selectors become Kotlin names with named arguments (`setObject:forKey:` is
 `setObject(value, forKey = key)`). APIs that take pointers, `NSError**` out-parameters or C structs
 need `@OptIn(ExperimentalForeignApi::class)`; recipes for those, `NSData` conversion and main-thread
-rules are in [references/ios-interop.md](references/ios-interop.md). Done when
-`compileKotlinIosSimulatorArm64` passes.
+rules are in [references/ios-interop.md](references/ios-interop.md). Calling a Swift package through
+SwiftPM import, and replacing `UIScreen.mainScreen` and idiom checks that iOS 27's resizable iPhone
+windows make wrong, are in [references/ios-sdks-and-screens.md](references/ios-sdks-and-screens.md).
+Done when `compileKotlinIosSimulatorArm64` passes.
 
 ### 5. Bind each implementation in DI
 
@@ -217,11 +232,35 @@ actual class PlatformLock actual constructor() {
 The lock is only an illustration of the syntax; `kotlinx.atomicfu` already ships multiplatform locks.
 
 ```kotlin
-// build.gradle.kts — only when the project accepts expect/actual classes
+// build.gradle.kts — only when the project accepts expect/actual classes.
+// Module level, also on Kotlin 2.5 with Swift export: the export { swift { } } block takes no compiler args.
 kotlin {
     compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
 }
 ```
+
+### Context parameters instead of threading a service
+
+Context parameters (Stable since Kotlin 2.4.0, except explicit context arguments and callable
+references) do not replace the platform implementation: the interface and its per-platform classes
+stay as above. They replace passing that interface through every function, or reaching for a global
+`expect val` service locator. Use them only on Kotlin 2.4.0+ and only if the project already does,
+or the user asks.
+
+```kotlin
+// commonMain — a helper that needs the draft store declares it as a context parameter
+context(drafts: NoteDraftStore)
+fun restoreDraft(noteId: String, savedText: String): String = drafts.read(noteId) ?: savedText
+
+// The caller already holds the injected store and provides it for a block
+class NoteEditorViewModel(private val draftStore: NoteDraftStore) : ViewModel() {
+    fun open(noteId: String, savedText: String): String =
+        context(draftStore) { restoreDraft(noteId, savedText) }
+}
+```
+
+Tests provide `FakeNoteDraftStore` the same way. Explicit context arguments at call sites are still
+Experimental (`-Xexplicit-context-arguments`); do not add that flag for a platform seam.
 
 ## Quick reference
 
@@ -236,6 +275,8 @@ kotlin {
 | Platform imports | `android.*`, `java.*`, `platform.*` only in platform source sets |
 | iOS opt-ins | `ExperimentalForeignApi` for pointers and C interop; `BetaInteropApi` for some Objective-C helpers |
 | Context | Application context only, injected; never an `Activity` in a long-lived object |
+| Third-party iOS SDK | `swiftPMDependencies { swiftPackage(...) }`; Kotlin imports start with `swiftPMImport.`; Objective-C and `@objc` APIs only |
+| Screen size, scale, idiom in an iOS actual | From the caller's view, window scene or trait collection; never `UIScreen.mainScreen` or `userInterfaceIdiom` for layout |
 
 ## Verify
 
@@ -250,6 +291,7 @@ check that did not run as passed. Replace `:shared` with the module you changed.
 ./gradlew :shared:testAndroidHostTest                    # legacy plugin: testDebugUnitTest
 ./gradlew :shared:iosSimulatorArm64Test                  # macOS only
 grep -rnE '^import (android|java|javax|platform)\.' shared/src/commonMain   # expect no output
+grep -rnE 'UIScreen\.mainScreen|userInterfaceIdiom' shared/src/iosMain       # expect no layout use
 ```
 
 If `iosX64` is declared, also run `compileKotlinIosX64`. Then launch both apps and exercise the
@@ -270,12 +312,21 @@ feature once; DI binding errors only show at runtime.
 | Platform types in the common signature | Leaks into every caller; blocks other targets | Common types only; convert inside the actual |
 | Writing an abstraction the stdlib already has | Extra code to maintain on two platforms | Step 1: check stdlib and existing libraries first |
 | Kotlin cannot see a Swift-only API | Kotlin/Native calls Objective-C, not Swift-only symbols | Implement the interface in Swift; see the iOS reference |
+| Expecting SwiftPM import to expose a pure Swift API | It imports Objective-C APIs; Swift code is visible only through `@objc` | An `@objc` wrapper target in a local package, or a Swift-implemented interface |
+| Adding SwiftPM import next to an existing CocoaPods setup for one SDK | Two dependency managers for one app; Swift export does not support CocoaPods | Follow the existing one; migrate all pods in a separate task |
+| `-Xexpect-actual-classes` left inside the old `swiftExport { }` block | Kotlin 2.5's `export { swift { } }` has no compiler-argument API, so the warning returns or the build fails | Move the flag to `kotlin { compilerOptions { } }` |
+| `UIScreen.mainScreen.bounds`, `.scale` or `userInterfaceIdiom` deciding layout in an iOS actual | iOS 27 resizes iPhone apps on iPad and in iPhone Mirroring; `UIScreen.main` is deprecated since iOS 26 | Size from the caller's view or Compose constraints; scale from `traitCollection.displayScale` |
+| Context parameters on Kotlin below 2.4.0 | Not Stable there | Interface + constructor injection |
 
 ## Related skills
 
 - `kmp-feature-module` — where the abstraction's module lives and how it reaches iOS.
 - `kmp-module-health` — inventory every expect/actual pair in a module.
 - `kmp-swiftui-interop` and `kmp-testing-patterns` in this repo — the Swift side and the test side.
+- `kmp-toolchain-upgrade` — the Kotlin 2.5 bump that moves the Swift export block and this flag.
+- JetBrains [`kotlin-tooling-cocoapods-spm-migration`](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-cocoapods-spm-migration) — moving pods to `swiftPMDependencies`.
 - [chrisbanes/skills `kotlin-api-design`](https://github.com/chrisbanes/skills/tree/main/skills/kotlin-api-design) — API shape and KMP platform boundaries.
-- [Kotlin docs: expected and actual declarations](https://kotlinlang.org/docs/multiplatform/multiplatform-expect-actual.html)
-  and [hierarchical project structure](https://kotlinlang.org/docs/multiplatform/multiplatform-hierarchy.html).
+- [Kotlin docs: expected and actual declarations](https://kotlinlang.org/docs/multiplatform/multiplatform-expect-actual.html),
+  [hierarchical project structure](https://kotlinlang.org/docs/multiplatform/multiplatform-hierarchy.html),
+  [context parameters](https://kotlinlang.org/docs/context-parameters.html) and
+  [SwiftPM import](https://kotlinlang.org/docs/multiplatform/multiplatform-spm-import.html).

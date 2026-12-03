@@ -7,9 +7,10 @@ Contents
 3. Deobfuscating R8 stack traces
 4. Release-only crashes
 5. Common crash signatures in KMP apps on Android
-6. ANRs
-7. Native crashes and tombstones
-8. Why the process died: `ApplicationExitInfo`
+6. Crashes after targeting Android 17 (API 37)
+7. ANRs
+8. Native crashes and tombstones
+9. Why the process died: `ApplicationExitInfo` and the Android 17 memory limiter
 
 ## 1. Getting the trace
 
@@ -29,6 +30,12 @@ Production sources:
   file for that version.
 - **Firebase Crashlytics / Bugsnag / Sentry.** Check that the dashboard shows the same version and
   build you are investigating, and whether the issue is fatal or non-fatal.
+- **Android CLI `android signals`** queries Crashlytics from the terminal, so an agent can read
+  field data without the console. Subcommands (from `android help`, November 2026): `context` lists
+  the Crashlytics projects and apps you can access; `crashes` lists, describes and analyses crash,
+  ANR and non-fatal issues; `heaps` lists, describes and downloads heap dumps collected on
+  low-memory events. Sign in first with `android auth login`; it only sees apps that report to
+  Crashlytics. Run `android signals crashes --help` for the exact flags.
 
 ## 2. Reading a JVM crash
 
@@ -106,7 +113,7 @@ Messages marked *typical* vary by library version — match on the exception cla
 |---|---|---|
 | `NoSuchMethodError`, `NoClassDefFoundError`, `AbstractMethodError` | Two modules compiled against different versions of the same library (binary incompatibility), or a stale published artifact | `./gradlew :composeApp:dependencies` for version conflicts; rebuild with aligned versions |
 | `IllegalStateException: Module with the Main dispatcher is missing` | `kotlinx-coroutines-android` missing or version-mismatched with `-core` | Version catalog alignment |
-| Koin `NoDefinitionFoundException` (*typical*: "No definition found for type …") | A constructor gained a parameter, or a module is not loaded | The module list passed to `startKoin` |
+| Koin `NoDefinitionFoundException` (*typical*: "No definition found for type …") | A constructor gained a parameter, or a module is not loaded | The module list passed to `startKoin`; Koin's [`koin-diagnose`](https://github.com/InsertKoinIO/koin-skills/tree/main/skills/koin-diagnose) skill for `org.koin.core.error.*` |
 | `SerializationException`, `MissingFieldException`, `JsonDecodingException` | API shape differs from the DTO: missing field without default, unknown key, wrong type | The DTO; `ignoreUnknownKeys`, defaults, nullable fields |
 | `CalledFromWrongThreadException: Only the original thread that created a view hierarchy can touch its views.` | View/UI work from a background coroutine | Collect UI state on `Dispatchers.Main` |
 | `ClassCastException` after returning to the app | Restored state after process death has a different type than assumed | `SavedStateHandle` keys, navigation arguments |
@@ -115,7 +122,19 @@ Messages marked *typical* vary by library version — match on the exception cla
 | `SecurityException` | Missing runtime permission, or a permission revoked while running | The permission check before the call |
 | `OutOfMemoryError` | Bitmaps, unbounded caches, a leak | `mobile-performance-fix` memory section |
 
-## 6. ANRs
+## 6. Crashes after targeting Android 17 (API 37)
+
+These start when `targetSdk` reaches 37 on an Android 17 device, often from a library rather than
+your code — note which library's frame is on top. Source:
+[behavior changes for apps targeting Android 17](https://developer.android.com/about/versions/17/behavior-changes-17).
+
+| Signature | Cause | Fix |
+|---|---|---|
+| `IllegalAccessException` when setting a field by reflection | `static final` fields can no longer be modified through reflection (through JNI, such as `SetStaticLongField()`, the app crashes) | Stop mutating constants; update the library that does it |
+| Failures in code that reflects on `android.os.MessageQueue` private fields or methods | New lock-free `MessageQueue` implementation | Remove the reflection or update the library that uses it; see Google's MessageQueue behavior-change guidance |
+| `IllegalArgumentException: RemoteViews for widget update exceeds maximum bitmap memory usage (used: …, max: …)` | Widget bitmaps over the budget (`6 * width * height` bytes); at target 36 or lower this is only a warning | Downsample widget bitmaps or use URIs; `adb shell dumpsys appwidget` shows usage; Google's [`glance-appwidget-updates-and-memory`](https://github.com/android/skills/tree/main/system/glance-appwidget-updates-and-memory) skill |
+
+## 7. ANRs
 
 Diagnosis of ANR traces is covered by the
 [android/skills `performance/anr-audit-and-fix`](https://github.com/android/skills/tree/main/performance/anr-audit-and-fix)
@@ -123,7 +142,7 @@ skill — use it rather than duplicating it here. Where the traces are:
 
 - Play Console Android vitals (ANR clusters with main-thread stacks).
 - `adb bugreport` zip, under `FS/data/anr/`.
-- `ApplicationExitInfo` with `REASON_ANR` and `getTraceInputStream()` (section 8).
+- `ApplicationExitInfo` with `REASON_ANR` and `getTraceInputStream()` (section 9).
 
 KMP-specific causes worth checking first:
 
@@ -134,7 +153,7 @@ KMP-specific causes worth checking first:
 - A user gesture that synchronously waits for a whole background sync queue to drain (see
   `mobile-performance-fix`).
 
-## 7. Native crashes and tombstones
+## 8. Native crashes and tombstones
 
 A native crash shows in logcat as a block that starts with a line of asterisks and
 `Fatal signal 11 (SIGSEGV)` (or `SIGABRT`, `SIGBUS`), followed by a backtrace of `.so` frames. The
@@ -155,7 +174,7 @@ SQLite driver (JNI), image codecs or crypto. Note the library and version from t
 its issue tracker, and look for a call pattern from your code (for example using a database
 connection after closing it, or from many threads without the library's threading rules).
 
-## 8. Why the process died: `ApplicationExitInfo`
+## 9. Why the process died: `ApplicationExitInfo` and the Android 17 memory limiter
 
 On Android 11 (API 30) and later, the app can ask why previous processes ended — crashes, ANRs,
 native crashes, low-memory kills — and upload that on next launch. This catches deaths that leave
@@ -173,3 +192,19 @@ for (exit in exits) {
 ```
 
 Guard the call with `Build.VERSION.SDK_INT >= Build.VERSION_CODES.R` when `minSdk` is lower.
+
+**Android 17 memory limiter.** Android 17 imposes per-app memory limits based on the device's total
+RAM. A session it ends leaves no crash: the exit has reason `REASON_OTHER` and a description that
+contains `MemoryLimiter:AnonSwap`. Match on the description, not on the reason alone — many other
+exits are also `REASON_OTHER`. Crashlytics groups these kills, and field heap dumps for them were in
+early access in November 2026 (`android signals heaps`). Reproduce on a device that imposes limits:
+
+```bash
+adb shell am memory-limiter status                      # limits for visible / non-visible processes
+adb shell am memory-limiter manual <pid> <limit-in-MB>  # tighter limit on one process
+adb shell am memory-limiter manual <pid> none           # back to the system default
+adb shell am memory-limiter ignore all                  # stop enforcement while debugging something else
+adb shell am memory-limiter ignore none                 # restore enforcement
+```
+
+The fix is a memory fix — hand over to `mobile-performance-fix` (memory) with the exit record.

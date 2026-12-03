@@ -3,7 +3,7 @@
 Contents
 
 1. Confirm it is growth, not a high plateau
-2. Android: heap dumps and LeakCanary
+2. Android: heap dumps, LeakCanary and memory limits
 3. iOS: Allocations, Leaks and the Memory Graph
 4. How Kotlin/Native memory interacts with Swift
 5. Cross-runtime retain cycles
@@ -18,12 +18,17 @@ measure after each repetition. A leak grows roughly linearly with N; a cache or 
 run yet plateaus. On iOS, memory released by Kotlin is reclaimed only when its GC runs, so take
 measurements after a pause, and compare several repetitions rather than one before/after pair.
 
-## 2. Android: heap dumps and LeakCanary
+## 2. Android: heap dumps, LeakCanary and memory limits
 
 - Heap dump after warm-up and after N repetitions (Android Studio Memory profiler, or
   `adb shell am dumpheap <package> <path>`); compare instance counts of your own classes.
-- LeakCanary (debug builds) reports retained `Activity`, `Fragment`, `View` and ViewModel
-  instances with the reference chain that keeps them.
+- LeakCanary reports retained `Activity`, `Fragment`, `View` and ViewModel instances with the
+  reference chain that keeps them — as the library in debug builds, or as the LeakCanary task in
+  the Android Studio Profiler (Quail 2 and later), which analyses the heap on your computer.
+- On Android 17, a session killed by the memory limiter ends with `ApplicationExitInfo` reason
+  `REASON_OTHER` and `MemoryLimiter:AnonSwap` in the description. A leak that used to survive until
+  a low-memory kill can now end the session earlier; `adb shell am memory-limiter manual <pid>
+  <limit-in-MB>` reproduces it on a device that imposes limits.
 - Usual KMP-on-Android causes: a ViewModel or singleton holding an `Activity` / `View` / `Context`
   that is not the application context; a coroutine launched in a scope that outlives the screen
   (`GlobalScope`, an application-level scope) collecting a flow and capturing the screen; a DI
