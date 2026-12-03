@@ -1,6 +1,6 @@
 ---
 name: mobile-release
-description: Use when versioning or shipping a Kotlin Multiplatform app or shared library to Google Play and the App Store - "cut a release", "bump the version", versionCode, versionName, CFBundleShortVersionString, CFBundleVersion, release tags, semver for a KMP library, Fastlane lanes, TestFlight, Play internal track, staged or phased rollout, release checklist, signing keys, match, Play service account.
+description: Use when versioning or shipping a Kotlin Multiplatform app or shared library to Google Play and the App Store - "cut a release", "bump the version", versionCode, versionName, CFBundleShortVersionString, CFBundleVersion, release tags, semver for a KMP library, Fastlane lanes, TestFlight, Play internal track, staged or phased rollout, release checklist, signing keys, match, Play service account, or current store upload rules (Play target API level, 16 KB page size, developer verification, Xcode SDK minimum, App Store age rating questions).
 license: Apache-2.0
 compatibility: Kotlin Multiplatform app with Android and iOS hosts, or a KMP library published to Maven and/or Swift Package Manager. Fastlane lanes need Ruby + Bundler; iOS lanes need macOS with Xcode.
 metadata:
@@ -23,6 +23,8 @@ wrong artifact, or a signing secret that ended up somewhere it should not be.
 - Writing or fixing Fastlane lanes for Play and TestFlight / App Store.
 - Planning a staged (Play) or phased (App Store) rollout and what to monitor.
 - Versioning a shared KMP library consumed through Maven or Swift Package Manager.
+- Checking which store upload rules apply to this release: Play target API level, 16 KB page size,
+  developer verification, the App Store's Xcode SDK minimum, age rating questions.
 
 ## When not to use
 
@@ -43,15 +45,44 @@ git tag -l | sort -V | tail -20                # existing tag scheme
 ls fastlane Gemfile Gemfile.lock 2>/dev/null && cat fastlane/Fastfile 2>/dev/null
 ls CHANGELOG.md 2>/dev/null
 ls Package.swift 2>/dev/null                    # does this repo ship a Swift package?
+# Store-rule inputs: target and min SDK, native libraries, iOS deployment target, Xcode, privacy manifest
+grep -rnE 'targetSdk|compileSdk|minSdk|ndkVersion|externalNativeBuild' --include=*.gradle.kts --include=*.toml .
+grep -rn 'IPHONEOS_DEPLOYMENT_TARGET' iosApp --include='*.pbxproj' --include='*.xcconfig' 2>/dev/null | sort -u
+xcodebuild -version 2>/dev/null; find . -name PrivacyInfo.xcprivacy -not -path '*/build/*'
 ```
 
 Record: where each version number lives today, existing tag format, flavours/build configurations,
-whether Fastlane exists and its lanes, whether the repo ships a Swift package. **Follow an existing
+whether Fastlane exists and its lanes, whether the repo ships a Swift package, `targetSdk`, whether
+the app has native code, the iOS deployment target and the Xcode version. **Follow an existing
 scheme** if it is consistent; propose changes only for real defects (drift, ambiguous tags).
 
 ## Workflow
 
-### 1. Version policy
+### 1. Check the store rules in force today
+
+Read [references/store-requirements.md](references/store-requirements.md). It lists the Play and
+App Store requirements with the date each was checked (2026-12-03) and its primary source. **Store
+rules change several times a year: open the linked source for every row this release depends on
+and compare dates.** If a source changed, it wins; tell the user. Never state an unannounced
+deadline as a rule.
+
+As of 2026-12-03, the ones that most often block a release:
+
+| Store | Rule | Since / from |
+|---|---|---|
+| Play | New apps and updates target API 36+ (Wear OS and Automotive 35+, TV and XR 34+) | 31 Aug 2026 |
+| Play | Updates must support 16 KB memory pages (risk: native `.so` files) | 1 Feb 2027 |
+| Android | Developer verification on certified devices: Brazil, Indonesia, Singapore, Thailand; global in 2027 | 30 Sep 2026 |
+| App Store | Built with Xcode 26+ and the iOS 26 SDK | 28 Apr 2026 |
+| App Store | Deployment target iOS 13 or later | 9 Sep 2026 |
+| App Store | Age rating questions (13+/16+/18+, social media); new content descriptors for every app | 31 Jan 2026; descriptors by 12 Jan 2027 |
+
+Expected but **not announced** on 2026-12-03: an Xcode 27 SDK minimum in spring 2027, a Play
+target API 37 deadline, mandatory Accessibility Nutrition Labels.
+
+**Done when** each rule is marked met, not met (with the fix) or not applicable for this release.
+
+### 2. Version policy
 
 Apps and libraries both use semver `MAJOR.MINOR.PATCH` for the user-facing version:
 
@@ -75,7 +106,7 @@ bytes — bump the patch. Check public API changes before choosing the bump; the
 binary-compatibility-validator plugin (or the ABI validation built into newer Kotlin Gradle plugin
 versions) makes breaks visible in review.
 
-### 2. One source of truth, read by both builds
+### 3. One source of truth, read by both builds
 
 Put `app.versionName` and `app.versionCode` in `gradle.properties`. Android reads them in
 `build.gradle.kts`; iOS gets them through a generated xcconfig and, in release lanes, as `xcargs`.
@@ -95,7 +126,7 @@ Two rules carry most of the value:
 Done when: changing the two lines in `gradle.properties` (plus the sync script) changes the version
 shown by both apps.
 
-### 3. Tag scheme
+### 4. Tag scheme
 
 Swift Package Manager resolves versions only from tags that are valid semver, optionally prefixed
 with `v`. Anything else is invisible to it. So in any repository that ships a Swift package, the
@@ -122,7 +153,7 @@ git tag -l 'v[0-9]*.[0-9]*.[0-9]*'            # SPM-visible
 git tag -l 'android-v*' 'ios-v*'               # app tags
 ```
 
-### 4. Fastlane lanes
+### 5. Fastlane lanes
 
 Copy [assets/Fastfile.example](assets/Fastfile.example) to `fastlane/Fastfile`, pin `fastlane` in
 a `Gemfile` (run lanes with `bundle exec fastlane …`), and adjust the TODOs. Lanes:
@@ -138,7 +169,7 @@ a `Gemfile` (run lanes with `bundle exec fastlane …`), and adjust the TODOs. L
 For Kotlin Multiplatform iOS builds, the Xcode build phase usually runs Gradle to build the Kotlin
 framework — the machine running `build_app` needs a JDK on `PATH`.
 
-### 5. Signing secrets never in git
+### 6. Signing secrets never in git
 
 - **Android:** upload keystore and passwords come from CI secrets (keystore as base64, decoded to a
   temp dir at build time). The Play service-account JSON is a secret passed as `json_key_data`.
@@ -153,12 +184,16 @@ framework — the machine running `build_app` needs a JDK on `PATH`.
 **Stop and ask the user before** creating, rotating or deleting any keystore, certificate,
 provisioning profile or API key, and before running `match` without `readonly`.
 
-### 6. Release checklist
+### 7. Release checklist
 
 Copy this into the release issue or PR and tick it off.
 
 ```markdown
 - [ ] Release branch / commit chosen; CI green on it (both platforms)
+- [ ] Store rules re-checked against references/store-requirements.md sources (dates still valid)
+- [ ] Android: targetSdk meets the Play floor; .so files 16 KB-aligned (or none); developer verified
+- [ ] iOS: built with the required Xcode/SDK; deployment target ≥ Apple's floor; privacy manifests present
+- [ ] App Store Connect: age rating questionnaire and content descriptors answered (by the account owner)
 - [ ] Version bumped in gradle.properties (name + code together); iOS xcconfig synced
 - [ ] CHANGELOG.md updated (user-facing notes; links to issues/PRs)
 - [ ] Store "what's new" text written for Play and App Store / TestFlight
@@ -180,7 +215,7 @@ baseline you recorded before expanding. Google Play's core-vitals "bad behaviour
 1.09 % user-perceived crash rate and 0.47 % user-perceived ANR rate overall (8 % per phone model) —
 check the current values in Play Console before relying on them.
 
-### 7. Commit and tag
+### 8. Commit and tag
 
 ```text
 chore(release): bump to 1.4.0 (42)
@@ -200,6 +235,7 @@ after the user confirms** — each of those is visible to users or irreversible.
 | Upload | `upload_to_play_store` (`supply`) | `upload_to_testflight` (`pilot`) |
 | Store release | `track_promote_to: "production"` + `rollout` | `upload_to_app_store` (`deliver`) + `phased_release` |
 | Signing | upload keystore from CI secrets | `match` readonly + App Store Connect API key |
+| Store floor (2026-12-03, re-check) | `targetSdk` 36+; 16 KB pages from 1 Feb 2027 | Xcode 26+ / iOS 26 SDK; deployment target iOS 13+ |
 
 ## Verify
 
@@ -216,7 +252,15 @@ bundle exec fastlane lanes                                                # lane
 ruby -c fastlane/Fastfile                                                 # Ruby syntax
 git tag -l 'v[0-9]*' 'android-v*' 'ios-v*'                                # scheme consistent
 git ls-files | grep -iE '\.(jks|keystore|p8|p12|mobileprovision)$'      # expect no output
+grep -rnE 'targetSdk *= *[0-9]+' --include=*.gradle.kts .                  # ≥ the Play floor in the reference
+unzip -l androidApp/build/outputs/bundle/release/androidApp-release.aab | grep -c '\.so$'   # 0 → no 16 KB risk
+android analyze --format=json androidApp/build/outputs/bundle/release/androidApp-release.aab   # if the android CLI is installed
+xcodebuild -version                                                       # macOS: meets the App Store Xcode minimum
 ```
+
+Report each store rule from workflow step 1 as `PASS`, `FAIL` or `NOT RUN`. Age rating answers,
+developer verification and Play Console declarations live in the store consoles: report them
+`NOT RUN — needs the account owner` unless the user confirms them.
 
 Uploads, promotions and submissions are verified only by their real run — report them `NOT RUN`
 unless the user asked you to run them and you saw them succeed.
@@ -237,14 +281,24 @@ unless the user asked you to run them and you saw them succeed.
 | Runtime signature check lists only the upload key | Play-signed builds fail the check in production | Include the Play app signing certificate |
 | 100 % rollout on day one | A crash reaches every user before you see it | Staged / phased rollout against a recorded baseline |
 | No mapping file / dSYMs kept | Production stack traces cannot be symbolicated | Upload or archive them in the release job |
+| `targetSdk` below the Play floor | Play rejects the upload | Raise `targetSdk` and test the behaviour changes it turns on |
+| Unaligned prebuilt `.so` in the Android app | From 1 Feb 2027, Play blocks the update | 16 KB checks in the store-requirements reference; upgrade the native dependency |
+| Release CI on an older Xcode | App Store Connect rejects the upload | Xcode version that meets Apple's minimum and matches the Kotlin version |
+| Age rating questions or content descriptors unanswered | The submission is blocked | Ask the account owner to answer them in App Store Connect |
+| Quoting a store deadline from memory or an old reference | Rules move; unannounced dates get treated as rules | Re-check the primary source; mark unannounced items "expected" |
 
 ## Related skills
 
 - `kmp-ci-github-actions` — the release workflow that runs these lanes with protected secrets.
-- `kmp-xcframework-distribution` — Swift package and XCFramework publishing (the bare-semver tags).
+- `kmp-xcframework-distribution` — Swift package and XCFramework publishing (the bare-semver tags),
+  and the privacy manifest inside the Kotlin framework (`ITMS-91053`).
 - `kmp-crash-triage` — investigating a crash spike during rollout.
 - `mobile-security-review` — release build hardening.
 - `kmp-build-check` — the both-platform check before cutting the release.
+- Google [android/skills](https://github.com/android/skills): `play-policy-insights` (Play policy and
+  Data safety audit), `r8-analyzer` (keep rules), `play-billing-library-version-upgrade`,
+  `android-cli` (`android analyze` on the AAB).
 - External: [fastlane docs](https://docs.fastlane.tools) ·
-  [App Store Connect CLI skills](https://github.com/rorkai/app-store-connect-cli-skills) ·
+  [App Store Connect CLI skills](https://github.com/rorkai/app-store-connect-cli-skills) (for the
+  [`asc` CLI](https://github.com/rorkai/App-Store-Connect-CLI)) ·
   [Google Play CLI skills](https://github.com/tamtom/gplay-cli-skills).

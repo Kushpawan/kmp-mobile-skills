@@ -13,6 +13,8 @@ Contents
 9. Xcode: Swift compile, link and run script
 10. Link configuration that fails at runtime
 11. Android packaging (duplicate classes, R8)
+12. Android-KMP library plugin (AGP 9+) and AGP 10
+13. Errors this catalog routes elsewhere
 
 ## 1. How to read this table
 
@@ -21,6 +23,8 @@ Contents
 - Lessons marked *observed with …* were seen with the stated versions; treat them as strong hints,
   not laws, on other versions.
 - Each fix is the minimal one. If it does not apply, go back to the first error in the log.
+- Version facts were checked against the linked primary sources on 3 Dec 2026 (Kotlin 2.5.0,
+  AGP 9.5.3, Compose Multiplatform 1.13.0). Re-check the source when the project is on later versions.
 
 ## 2. Environment (JDK, memory, sandbox)
 
@@ -28,6 +32,7 @@ Contents
 |---|---|---|
 | `ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.` in the Xcode build log | Xcode runs the run script without your shell profile, so no JDK is found | In the run script, before `./gradlew`: `export JAVA_HOME="$(/usr/libexec/java_home -v 17)"` (use the JDK version the project needs), or set `org.gradle.java.home` in **`~/.gradle/gradle.properties`** (per machine, never in the project file) |
 | `Android Gradle plugin requires Java 17 to run` *(typical wording; version varies)*, or `Unsupported class file major version …` | Gradle runs on an older/newer JDK than the build supports | Run Gradle on the required JDK (`./gradlew --version` shows which one it uses); align IDE, terminal, Xcode and CI |
+| Kotlin 2.5.0 compilation error that the compiler runs on a JDK older than 17 *(match on the JDK version in the message)* | Kotlin 2.5.0 turns a pre-17 runtime JDK into an error ([What's new in 2.5.0](https://kotlinlang.org/docs/whatsnew25.html)) | Run Gradle and the Kotlin daemon on JDK 17+. `-Xallow-pre-17-runtime-jdk` bypasses it only until Kotlin 2.5.20 removes the option — temporary at most |
 | `Sandbox: java(…) deny(1) file-read-data …` / `deny(1) file-write-create` *(typical wording)* in the run-script output | Xcode User Script Sandboxing blocks Gradle from reading/writing the project | Build Settings → User Script Sandboxing (`ENABLE_USER_SCRIPT_SANDBOXING`) = `No`, then `./gradlew --stop` so a sandboxed daemon is not reused |
 | `java.lang.OutOfMemoryError: Java heap space` / `Metaspace` during `link…Framework…` or `compileKotlinIos…` | The Kotlin/Native compiler runs inside the Gradle daemon by default, so its heap is `org.gradle.jvmargs` | `org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g` (size to the machine); fewer parallel links on small CI hosts (`--max-workers=2`) |
 | `OutOfMemoryError` in a Kotlin daemon / "The daemon has terminated unexpectedly" *(typical wording)* while compiling JVM/Android Kotlin | Kotlin daemon heap too small | `kotlin.daemon.jvmargs=-Xmx3g` in `gradle.properties` |
@@ -50,12 +55,15 @@ Contents
 | Symptom | Cause | Fix |
 |---|---|---|
 | `Starting in Kotlin 2.0, the Compose Compiler Gradle plugin is required when compose is enabled` | Compose compiler plugin not applied | Apply `org.jetbrains.kotlin.plugin.compose` in every Compose module, at exactly the Kotlin version (catalog: `version.ref = "kotlin"`) |
+| A `composeCompiler { }` block that still sets the `StrongSkipping` or `IntrinsicRemember` feature flags or their DSL properties fails after a Kotlin bump | Kotlin 2.4.0 raised them to `DeprecationLevel.ERROR`; Kotlin 2.5.0 removes them ([What's new in 2.4.0](https://kotlinlang.org/docs/whatsnew24.html)). Both behaviours are on by default | Delete the settings. `OptimizeNonSkippingGroups` and `PausableComposition` are deprecated since 2.4.0 and scheduled for removal in 2.6.0 — remove them before that upgrade |
 | Compose Multiplatform compile errors or warnings about an unsupported Kotlin version right after a bump | Compose Multiplatform and Kotlin out of range | Check the [Compose Multiplatform compatibility page](https://kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html); move both together |
-| Warning that the Android Gradle Plugin version is newer than the Kotlin Gradle Plugin was tested with *(typical wording)*, then odd Android-target failures | KGP and AGP outside the supported matrix | Check the [KMP compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html); align versions |
-| After moving to AGP 9: KMP module using `com.android.library` with the multiplatform plugin fails or warns *(typical wording)* | AGP 9 expects the Android-KMP library plugin (`com.android.kotlin.multiplatform.library`) for KMP modules | Follow the official [AGP 9 migration skill](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-agp9-migration) |
+| Warning that the Android Gradle Plugin version is newer than the Kotlin Gradle Plugin was tested with *(typical wording)*, then odd Android-target failures | KGP and AGP outside the supported matrix. Example from the [KMP compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html): Kotlin 2.5.0 lists AGP 8.8.2–9.4.1, so AGP 9.5 is past its tested range; 8.8.2 is the minimum | Check the guide's table for the project's Kotlin; align versions (`kmp-toolchain-upgrade` for the plan) |
+| AGP 9+: a module that applies `org.jetbrains.kotlin.multiplatform` together with `com.android.application` or `com.android.library` fails to configure. No exact message is documented — match on those plugin ids in the failure | "When used along with Android Gradle plugin 9.0 or newer, the Kotlin Multiplatform Gradle plugin stops being compatible with" those plugins ([KMP AGP 9 guide](https://kotlinlang.org/docs/multiplatform/multiplatform-project-agp-9-migration.html)) | Move the Android app entry point to its own module and put shared code on `com.android.kotlin.multiplatform.library` with `kotlin { android { } }`: the [AGP 9 migration skill](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-agp9-migration). Short-term only: `android.enableLegacyVariantApi=true` in `gradle.properties` — AGP 10 removes the legacy APIs |
+| Kotlin 2.5: deprecation warning for `androidTarget` with `com.android.application` / `com.android.library`, on any AGP version including 8.x | Direct AGP integration is deprecated unconditionally from Kotlin 2.5.0 ([What's new in 2.5.0](https://kotlinlang.org/docs/whatsnew25.html)) | Not a failure yet unless warnings are errors. Same migration as above; rename `androidTarget` to `android` in library modules |
+| Kotlin 2.5: compiler errors for `macosX64`, `tvosX64` or `watchosX64`; `watchosArm32` deprecation is now an error | Kotlin 2.5.0 continues the removal of Intel Apple targets and drops 32-bit watchOS for Xcode 27 ([What's new in 2.5.0](https://kotlinlang.org/docs/whatsnew25.html)) | Remove those targets and any source sets or dependencies only they used. For a published library this drops artifacts consumers may use — ask first. `iosX64` is not in that list, but Compose Multiplatform 1.11+ and Room 3 already publish no `iosX64` |
 | KSP errors immediately after a Kotlin bump | KSP release not compatible with that Kotlin | Pick the KSP release that lists your Kotlin version in its [release notes](https://github.com/google/ksp/releases) |
-| iOS compile/link fails after a Kotlin bump; Android fine; stack mentions SKIE *(typical wording)* | SKIE supports a bounded Kotlin range (at the time of writing 2.0.0 – 2.4.10) and lags new Kotlin releases | Upgrade SKIE to a release that supports the new Kotlin, or hold Kotlin back. Check [SKIE's docs](https://skie.touchlab.co) before every Kotlin upgrade |
-| Xcode-version-specific Kotlin/Native failures after an Xcode upgrade | Kotlin version older than what that Xcode requires | Check the Xcode column of the KMP compatibility guide; upgrade Kotlin |
+| iOS compile/link fails after a Kotlin bump; Android fine; stack mentions SKIE *(typical wording)* | SKIE supports a bounded Kotlin range and lags new Kotlin releases. On 3 Dec 2026 the latest SKIE, 0.10.16, adds Kotlin 2.4.21; no release lists Kotlin 2.5.0 | Upgrade SKIE to a release that supports the new Kotlin, or hold Kotlin back. Check the [SKIE releases](https://github.com/touchlab/SKIE/releases) before every Kotlin upgrade |
+| Kotlin/Native failures after changing Xcode or Kotlin, on one machine or CI image only | Each Kotlin release supports one Xcode line: 2.5.0 → Xcode 27.0; 2.4.0–2.4.21 → 26.4; 2.3.x → 26.0 ([KMP compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html)) | Compare `xcodebuild -version` on every failing machine with the guide. Move Kotlin and Xcode together; tell the user rather than switching Xcode or `xcode-select` yourself |
 
 ## 5. Gradle configuration and configuration cache
 
@@ -96,6 +104,7 @@ Contents
 | `Undefined symbols … _sqlite3_load_extension` *(observed with the androidx.sqlite native driver linked against iOS system SQLite)* | The iOS SDK's SQLite does not provide extension loading | Prefer the bundled SQLite driver; or provide a no-op C definition through a small cinterop `.def` |
 | `Undefined symbols … _OBJC_CLASS_$_<Class>` | Kotlin code (via cinterop or a KMP library) uses an Apple framework or native SDK the final link does not include | Link the framework: `linkerOpts("-framework", "<Name>")` for dynamic; consumer `linkedFramework("<Name>")` / the SDK's own package for static |
 | `ld: warning: object file … was built for newer iOS version than being linked` *(typical wording)* | Deployment targets differ between the Kotlin framework and the app | Raise the app's deployment target, or lower the framework's minimum (Kotlin/Native deployment-target setting) |
+| `Undefined symbols for architecture arm64:` with `_kfun:platform.darwin.NSObject#objc:…-impl` symbols, on a **debug static** framework that contains a Kotlin subclass of an Objective-C class; release builds link | [KT-90589](https://youtrack.jetbrains.com/issue/KT-90589): regression in Kotlin 2.5.0-Beta2 (and 2.5.20 dev builds) with Kotlin/Native caches; the consumer links only with `-dead_strip`. Fixed in 2.5.0-RC and 2.5.20-Beta1 | Move to Kotlin 2.5.0 final. Until then: dead-code stripping in the consuming link (`-dead_strip`), or a cache-less debug build (the issue reports both work) |
 | `duplicate symbol` | Two static Kotlin frameworks in one app, or the same static library linked through two paths | One umbrella framework; remove the duplicate linking path |
 | Swift sees `Feature_notesNote` (module-prefixed) or does not see a type at all | The module is a dependency but not exported | `api(project(":feature:notes"))` in the iOS-compiled source set **and** `export(project(":feature:notes"))` in the framework block |
 | `e: Compilation failed` at the very end of `linkReleaseFrameworkIos…`, with a `FileNotFoundException` under `build/skie/…/analytics/` *(observed with SKIE 0.10.x on CI)* | SKIE's analytics phase failed to write its report; the framework itself was fine | `skie { analytics { enabled.set(false) } }` (`disableUpload` alone does not skip the write) |
@@ -136,3 +145,27 @@ These build green and fail on the device. They belong here because the fix is in
 | `Missing classes detected while running R8. Please add the missing classes or apply additional keep rules that are generated in …missing_rules.txt` | A dependency references classes absent at runtime | Read `missing_rules.txt`; add `-dontwarn` only for classes truly absent at runtime; add the dependency if they are needed |
 | Works in debug, `ClassNotFoundException` / `NoSuchMethodException` in release | Reflection target removed by R8 | Keep rules for the reflected classes (the library's consumer rules first) |
 | `Type … is defined multiple times` from D8 *(typical wording)* | Same as duplicate classes, detected at dexing | Same fix |
+
+## 12. Android-KMP library plugin (AGP 9+) and AGP 10
+
+Sources: [Android-KMP plugin](https://developer.android.com/kotlin/multiplatform/plugin),
+[AGP roadmap](https://developer.android.com/build/releases/gradle-plugin-roadmap). AGP 10 is
+announced for late 2026; on 3 Dec 2026 the newest AGP on Google Maven is a 9.6.0 alpha.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Android host (unit) tests do not run, or the `androidHostTest` source set does not exist, after moving to `com.android.kotlin.multiplatform.library` | The new plugin disables host and device tests by default; the legacy plugin created them | `kotlin { android { withHostTest { } } }` (add `isIncludeAndroidResources = true` if tests need resources); `withDeviceTest { }` for instrumented tests. Move files from `src/androidUnitTest` to `src/androidHostTest` and from `src/androidInstrumentedTest` to `src/androidDeviceTest` |
+| Android `R` references unresolved, or `res/` drawables and strings missing at runtime, after the plugin move | Android resource processing is opt-in with the new plugin | `kotlin { android { androidResources { enable = true } } }` and resources in `src/androidMain/res`. Compose Multiplatform resources (`composeResources`) are a separate system |
+| Deprecation warning for `androidLibrary { }` | Deprecated since AGP 9.1.0-alpha09 | Use `kotlin { android { } }` |
+| `ClassCastException: ... cannot be cast to class BaseExtension` at configuration | A third-party Gradle plugin still uses AGP's legacy extension types, which AGP 10 removes | Upgrade that plugin to an AGP 10-compatible release; find it from the stack trace. No project-side flag fixes it |
+| Build logic that uses `applicationVariants`, `libraryVariants`, `variantFilter`, the Transform API or eager `buildConfigField()` / `resValue()` fails on AGP 10 | Legacy Variant API removed | `androidComponents { onVariants { } }` / `beforeVariants { }`; see the roadmap's replacement table |
+| `android.newDsl=false` or `android.builtInKotlin=false` stops working on AGP 10 | AGP 10 removes the opt-out flags; the new DSL and built-in Kotlin are enforced | Remove the flags. Test readiness on AGP 9 with `android.newDsl=true` and `android.builtInKotlin=true` before upgrading |
+
+## 13. Errors this catalog routes elsewhere
+
+| Symptom | Go to |
+|---|---|
+| `[KOIN-D001]` or another `[KOIN-…]` code from the Koin compiler plugin | `kmp-koin-di` for KMP module wiring (where `startKoin` compiles, `api` vs `implementation` between modules), then the official [`koin-diagnose`](https://github.com/InsertKoinIO/koin-skills/tree/main/skills/koin-diagnose) skill |
+| Kotlin/Native compile or link is slow but succeeds | JetBrains [`kotlin-tooling-native-build-performance`](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-native-build-performance) |
+| AGP 9 migration of a whole KMP project | JetBrains [`kotlin-tooling-agp9-migration`](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-agp9-migration); Google's [`agp-9-upgrade`](https://github.com/android/skills/tree/main/build-system/agp/agp-9-upgrade) for the pure-Android app module only |
+| Which Kotlin / Compose Multiplatform / AGP / Gradle / JDK / Xcode set to move to | `kmp-toolchain-upgrade` |

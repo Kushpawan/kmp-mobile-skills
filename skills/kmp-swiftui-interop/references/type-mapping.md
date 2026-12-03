@@ -7,11 +7,12 @@ Contents
 3. Functions, coroutines, errors
 4. Naming and visibility controls
 5. Generics
-6. Swift export (Alpha)
+6. Swift export (Beta, Kotlin 2.5.0+)
 
-Default column = Kotlin/Native's Objective-C export as Swift sees it. Always confirm against your
-own generated header (`<Framework>.framework/Headers/<Framework>.h`) — exact names shift between
-Kotlin and SKIE versions.
+Sections 1–5: the default column is Kotlin/Native's Objective-C export as Swift sees it. Always
+confirm against your own generated header (`<Framework>.framework/Headers/<Framework>.h`) — exact
+names shift between Kotlin and SKIE versions. Section 6 covers Swift export, which bypasses
+Objective-C entirely.
 
 ## 1. Declarations
 
@@ -107,19 +108,45 @@ kotlin {
 
 Rule of thumb: the Swift-facing API is concrete types. Keep generics inside Kotlin.
 
-## 6. Swift export (Alpha)
+## 6. Swift export (Beta, Kotlin 2.5.0+)
 
-[Swift export](https://kotlinlang.org/docs/native-swift-export.html) generates Swift directly instead
-of going through Objective-C. Status when this was written: **Alpha** — breaking changes expected.
+[Swift export](https://kotlinlang.org/docs/native-swift-export-mappings.html) generates a Swift
+module per exported Gradle module, with no Objective-C header. It is **Beta** in Kotlin 2.5.0 and
+needs an iOS 18.0+ deployment target. Confirm names against the generated `.swiftmodule` interface — the mapping can still change.
 
-- Enable with a `swiftExport { moduleName = "Shared"; flattenPackage = "com.example.app" }` block in
-  `kotlin { }`, and replace the Xcode run-script task with `embedSwiftExportForXcode`.
-- Works only with direct integration (not with XCFramework/SPM distribution).
-- Packages are preserved as nested Swift namespaces; primitives are not boxed when nullable;
-  `suspend` → `async`, `Flow` → `AsyncSequence`; sealed hierarchies switchable.
-- Generic types are largely unsupported; type parameters are erased to their bounds.
-- SKIE works on the Objective-C export. Do not plan to combine the two without checking both
-  projects' current docs.
+| Kotlin | Swift export |
+|---|---|
+| `class Note` (final) | `class Note: KotlinBase` — final in Swift |
+| `open` / `abstract class` | Swift `open class`; Swift may subclass and override `open` members. Unimplemented abstract members compile but fail at runtime; `protected` members are invisible |
+| `interface NotesRepository` | `protocol`; a Swift class implementing it must inherit `KotlinBase` (`import KotlinRuntime`). Structs and enums cannot conform |
+| `fun interface` | Protocol plus a lowercase factory taking a closure |
+| `object Clock` / `companion object` | `Clock.shared` / `Note.Companion.shared` |
+| `enum class Priority` | Native Swift `enum` (`CaseIterable`, `RawRepresentable`), case names kept as in Kotlin |
+| `sealed interface NotesUiState` | `state.sealedType()` returns a Swift enum of direct subclasses; `switch` is exhaustive; each case wraps the instance in `.value`. Generic sealed types have no `sealedType()` |
+| `data class` | Class; `copy(…)` needs every argument; `componentN()` not exported |
+| Nested `NotesUiState.Content` | Stays nested: `NotesUiState.Content` |
+| Package `com.example.app.notes` | Nested Swift enum namespace (`notes.Foo`); declarations in `rootPackage` are top level. No `FileKt` facades |
+| `Int` / `Long` / `Char` | `Int32` / `Int64` / `Unicode.UTF16.CodeUnit` |
+| `Int?` | `Int32?` — no `KotlinInt` boxing |
+| `List` / `Set` / `Map` | `[T]` / `Set<T>` / `[K: V]`, copied across the boundary |
+| `MutableList` / `MutableSet` / `MutableMap` | Not supported |
+| `Array<T>`, primitive arrays | Opaque `ExportedKotlinPackages.kotlin.Array` types |
+| `Any` | `any _KotlinBridgeable` |
+| `Unit` / `Nothing` | `Void` / `Never` |
+| Generics | Erased: unbounded `T` → `(any _KotlinBridgeable)?`, bounded `T` → its bound; cast results with `as!`. Reified functions, F-bounded generics and parameters like `Box<String>` are not exported |
+| Default arguments | Not applied — Swift passes every argument; add Kotlin overloads |
+| Value class | Wrapper class, not erased |
+| Lambda parameter | `@escaping` Swift closure |
+| Extension | Swift extension in the root package; static function in its package namespace otherwise |
+| `suspend fun` | `async throws`; Swift Task cancellation cancels the coroutine (reported as `CancellationError`). Runs on `Dispatchers.Default` unless Kotlin switches with `withContext` |
+| `Flow<T>` | `flow.asAsyncSequence()` → typed `AsyncSequence` (iterate with `for try await`) |
+| `StateFlow<T>` / `SharedFlow<T>` | `KotlinTypedStateFlow<T>` with typed `.value` / `KotlinTypedSharedFlow` with `replayCache` |
+| `@Throws` | Swift `throws`; catch by concrete Kotlin type. Unexported exception types arrive as `KotlinRuntimeSupport.KotlinError`. Non-`suspend` without `@Throws` still terminates the app |
+| `@ObjCName(swiftName =)` / `@HiddenFromObjC` | Still rename / hide |
+| `@ShouldRefineInSwift` | Ignored |
+| `@RequiresOptIn` public marker | `@_spi(Marker)`; import with `@_spi(Marker) import Shared` |
+| Properties named `description`, `hash`, `hashValue` | Dropped silently (NSObject clash) — rename or `@ObjCName` |
+| C structs, C enums, `NSTimeInterval`-style aliases | Unavailable |
 
-Treat Swift export as something to prototype on a branch, not a production dependency, until its
-status page says otherwise.
+Cancelling the Swift Task that collects `asAsyncSequence()` cancels the Kotlin collection, but
+Swift does not wait for it: Kotlin `finally` cleanup can still run after the Swift Task finished.

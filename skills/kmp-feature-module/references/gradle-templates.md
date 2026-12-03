@@ -1,7 +1,9 @@
 # Gradle templates for KMP feature modules
 
 Copy the closest existing sibling module first. Use these only when the project has no precedent,
-and adjust aliases to the project's catalog naming.
+and adjust aliases to the project's catalog naming. The templates target AGP 9.x with the Android-KMP
+library plugin (`com.android.kotlin.multiplatform.library`) and Kotlin 2.5; section 7 covers builds
+that still use `androidTarget()`.
 
 ## Contents
 
@@ -11,8 +13,9 @@ and adjust aliases to the project's catalog naming.
 4. [Shape B — `:ui` module](#4-shape-b--ui-module)
 5. [Shape B — umbrella `:shared`](#5-shape-b--umbrella-shared)
 6. [With a convention plugin](#6-with-a-convention-plugin)
-7. [Legacy layout: AGP 8 with `com.android.library`](#7-legacy-layout-agp-8-with-comandroidlibrary)
+7. [Legacy layouts](#7-legacy-layouts)
 8. [First test](#8-first-test)
+9. [Android target options](#9-android-target-options)
 
 ## 1. Catalog entries the templates assume
 
@@ -37,6 +40,7 @@ android-minSdk = "<version>"
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
 compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "composeMaterial3" }
+compose-ui-tooling = { module = "org.jetbrains.compose.ui:ui-tooling", version.ref = "composeMultiplatform" }
 navigation-compose = { module = "org.jetbrains.androidx.navigation:navigation-compose", version.ref = "jetbrains-navigation" }
 lifecycle-viewmodel = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel", version.ref = "jetbrains-lifecycle" }
 lifecycle-viewmodel-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "jetbrains-lifecycle" }
@@ -116,6 +120,12 @@ kotlin {
             implementation(libs.turbine)
         }
     }
+}
+
+// Preview tooling at runtime only. The plugin has no build types, so debugImplementation does
+// not exist here; androidRuntimeClasspath keeps it out of the compile classpath (AGP 9.0.0-beta01+).
+dependencies {
+    "androidRuntimeClasspath"(libs.compose.ui.tooling)
 }
 ```
 
@@ -202,6 +212,10 @@ kotlin {
         }
     }
 }
+
+dependencies {
+    "androidRuntimeClasspath"(libs.compose.ui.tooling)
+}
 ```
 
 ## 5. Shape B — umbrella `:shared`
@@ -248,6 +262,11 @@ kotlin {
 `api` may also be declared in `iosMain.dependencies` instead of `commonMain` when only the iOS
 framework needs it; `export` accepts `api` dependencies of the source set that compiles the binary.
 
+With Swift export (Kotlin 2.5.0+, Beta) the umbrella has no `binaries.framework` or `export(...)`:
+it declares `export { swift { moduleName = "Shared" } }`, and its `api` dependencies are exported
+automatically, each as its own Swift module. Follow whichever mode the Xcode project already links
+(SKILL.md step 7).
+
 ## 6. With a convention plugin
 
 When the build has `build-logic/` convention plugins, a feature build file shrinks to the parts that
@@ -271,16 +290,19 @@ kotlin {
 
 Writing the convention plugin itself is covered by `kmp-gradle-version-catalog`.
 
-## 7. Legacy layout: AGP 8 with `com.android.library`
+## 7. Legacy layouts
 
-Projects that have not migrated still use `androidTarget()` plus a top-level `android {}` block.
-Match it in a new module rather than mixing plugins in one build. On AGP 9 this combination works
-only behind opt-out flags and is scheduled for removal, so plan the migration separately.
+**`androidTarget()` + `com.android.library`.** Projects that have not migrated still use
+`androidTarget()` plus a top-level `android {}` block. Kotlin 2.5 deprecates this combination on every
+AGP version ("rename your androidTarget blocks to android"), and AGP 9 accepts it only behind
+legacy opt-outs in `gradle.properties` (for example `android.enableLegacyVariantApi=true`) that AGP 10
+removes. Match it in a new module only when every sibling uses it, rather than mixing plugins in one
+build, and plan the migration separately with JetBrains' `kotlin-tooling-agp9-migration` skill.
 
 ```kotlin
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
-    alias(libs.plugins.androidLibrary)   // com.android.library
+    alias(libs.plugins.androidLibrary)   // com.android.library — legacy
 }
 
 kotlin {
@@ -302,7 +324,12 @@ android {
 
 Differences to remember: source sets are `androidUnitTest` / `androidInstrumentedTest` (not
 `androidHostTest` / `androidDeviceTest`), tasks are `compileDebugKotlinAndroid` and
-`testDebugUnitTest`, and Android resources are on by default.
+`testDebugUnitTest`, Android resources are on by default, consumer keep rules come from
+`consumerProguardFiles`, and preview tooling uses `debugImplementation`.
+
+**`kotlin { androidLibrary { } }`.** The Android-KMP plugin's block was `androidLibrary { }` before
+AGP 8.12. It is deprecated since AGP 9.1.0-alpha09; on AGP 8.12+ rename it to `android { }` (the
+contents are the same). Some older guides still show `androidLibrary { }`.
 
 ## 8. First test
 
@@ -348,3 +375,45 @@ private class FakeNotesRepository(initial: List<Note>) : NotesRepository {
     override fun observeNotes(): Flow<List<Note>> = notes
 }
 ```
+
+## 9. Android target options
+
+All inside `kotlin { android { } }`, names as in the
+[Android-KMP plugin docs](https://developer.android.com/kotlin/multiplatform/plugin). Each one is off
+by default.
+
+```kotlin
+kotlin {
+    android {
+        namespace = "com.example.app.feature.notes"
+        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        minSdk = libs.versions.android.minSdk.get().toInt()
+
+        withHostTest {                         // src/androidHostTest, task testAndroidHostTest
+            isIncludeAndroidResources = true   // only if host tests read Android resources
+        }
+        withDeviceTest {                       // src/androidDeviceTest (was androidInstrumentedTest)
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        }
+        androidResources { enable = true }     // src/androidMain/res and Compose resources
+        withJava()                             // only if androidMain has .java sources
+
+        optimization {                         // publish consumer R8 keep rules to the app
+            consumerKeepRules.apply {
+                publish = true
+                file("consumer-rules.pro")
+            }
+        }
+
+        compilerOptions {                      // applies to Kotlin and Java for this target
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+        }
+    }
+}
+```
+
+Not available in this plugin: build types and flavours, `BuildConfig`, data binding, view binding,
+`externalNativeBuild`, AIDL and RenderScript. Google suggests a separate `com.android.library` module
+consumed from `androidMain` when one of those is unavoidable, and BuildKonfig (or DI-injected config)
+in place of `BuildConfig`. Sources live only in `src/androidMain`, `src/androidHostTest` and
+`src/androidDeviceTest`; the legacy `src/main`, `src/test` and `src/androidTest` are not read.

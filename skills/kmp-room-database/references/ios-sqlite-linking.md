@@ -31,7 +31,7 @@ kotlin {
 }
 ```
 
-`room-runtime` depends on `sqlite-framework` transitively on iOS, but that klib does not add
+`room3-runtime` (like Room 2's `room-runtime`) depends on `sqlite-framework` transitively on iOS, but that klib does not add
 `-lsqlite3` for iOS targets; with the bundled driver nothing in Room's dependency graph needs the
 system library.
 
@@ -81,7 +81,7 @@ With the bundled driver the value must match on Android and iOS and change only 
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | `Undefined symbols for architecture arm64: "_sqlite3_open_v2"` (or any `_sqlite3_`) when linking a framework or test binary | `NativeSQLiteDriver` without `-lsqlite3` | Add it to `binaries.all`, or switch to the bundled driver |
-| `Undefined symbols ... "_sqlite3_load_extension"` with `NativeSQLiteDriver` and `-lsqlite3` | Observed with `androidx.sqlite` 2.6.2 and the iOS 26.4 SDK: the system library does not export it. The `androidx.sqlite` 2.7.0-alpha02 notes list a fix for missing symbols with `NativeSQLiteDriver` and the system library | Upgrade `androidx.sqlite`, or use the bundled driver |
+| `Undefined symbols ... "_sqlite3_load_extension"` with `NativeSQLiteDriver` and `-lsqlite3` | Observed with `androidx.sqlite` 2.6.2 and the iOS 26.4 SDK: the system library does not export it. The `androidx.sqlite` 2.7.0-alpha02 notes list a fix for missing symbols with `NativeSQLiteDriver` and the system library; it ships in 2.7.0 | Upgrade `androidx.sqlite` to 2.7.0+, or use the bundled driver |
 | `SQLITE_MISUSE` on the first query on iOS, bundled driver configured | The bundled copy is not in the shipped binary; the system SQLite answers | Section 2: remove every `-lsqlite3`; verify with section 3 |
 | Works in a local debug build, fails in the CI-built release framework | Linker and toolchain differences between machines | Check the artifact CI produces, not the local one |
 

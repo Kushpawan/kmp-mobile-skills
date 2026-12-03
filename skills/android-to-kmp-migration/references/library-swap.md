@@ -1,6 +1,6 @@
 # Library swap guide: Android-only → Kotlin Multiplatform
 
-Status checked October 2026 against each project's documentation. Re-check the linked docs before
+Status checked December 2026 against each project's documentation. Re-check the linked docs before
 committing to a version — KMP support moves quickly.
 
 Contents:
@@ -27,9 +27,9 @@ is usable from `commonMain` only if it publishes every target the module declare
 |---|---|---|---|
 | Retrofit + OkHttp | Ktor client (OkHttp engine on Android, Darwin engine on iOS) | Medium | Yes — behind a repository interface |
 | Gson / Moshi | kotlinx.serialization | Low–medium | Only during the swap of one model set |
-| Room (Android) | Room KMP (same library, KMP artifacts) | Medium | No — upgrade in place |
-| Hilt / Dagger | Koin (or kotlin-inject / Metro); or keep Hilt in the Android app module only | Medium–high | Yes — Hilt can provide shared classes |
-| `java.time`, ThreeTenABP | kotlinx-datetime + `kotlin.time` | Low | No |
+| Room 2 (Android) | Room 3 (`androidx.room3`) for new shared code; Room 2.8 KMP artifacts to keep the `androidx.room` package for now | Medium | No — upgrade in place |
+| Hilt / Dagger | Koin 4 (optionally with the Koin Compiler Plugin), kotlin-inject or Metro; or keep Hilt in the Android app module only | Medium–high | Yes — Hilt can provide shared classes |
+| `java.time`, ThreeTenABP | kotlinx-datetime + `kotlin.time.Instant` / `kotlin.time.Clock` | Low | No |
 | RxJava 2/3 | kotlinx.coroutines + Flow | High | Yes — bridge with `kotlinx-coroutines-rx3` |
 | LiveData | `StateFlow` / `Flow` | Low–medium | Bridge with `asLiveData()` on Android |
 | androidx ViewModel | androidx lifecycle-viewmodel (KMP artifacts) | Low | No — same API |
@@ -43,6 +43,7 @@ is usable from `commonMain` only if it publishes every target the module declare
 | WorkManager | none — keep in `androidMain`; iOS uses `BGTaskScheduler` | n/a | Yes |
 | Firebase Android SDKs | keep native SDKs behind an interface (community KMP wrappers exist) | Low per interface | Yes |
 | `Parcelable` / `@Parcelize` | `@Serializable` for navigation arguments and state | Low | Keep only in Android UI code |
+| `BuildConfig` fields | A config interface in `commonMain`, implemented by the app and bound in DI; or BuildKonfig | Low | Yes — the app keeps its `BuildConfig` |
 
 ## 3. Notes per swap
 
@@ -60,19 +61,15 @@ not. Default values: a property with a default is optional in JSON; Gson silentl
 for missing non-null fields, which kotlinx.serialization rejects. Run the model tests against real
 captured payloads.
 
-**Room → Room KMP.** Room has KMP artifacts (2.7 and later; a Room 3 line under new
-`androidx.room3` coordinates is in development — check the docs for which to target). Steps: move
-entities, DAOs and the database class to `commonMain`; make every DAO function `suspend` or return
-`Flow` (blocking DAO functions are allowed only in `androidMain`); add
-`@ConstructedBy(AppDatabaseConstructor::class)` plus an `expect object AppDatabaseConstructor :
-RoomDatabaseConstructor<AppDatabase>`; apply KSP for **every** target (`kspAndroid`,
-`kspIosArm64`, `kspIosSimulatorArm64`, `kspIosX64` if declared); build the database per platform
-with a driver. `BundledSQLiteDriver` ships its own SQLite and is the documented default.
-`NativeSQLiteDriver` uses the system SQLite and needs `-lsqlite3` in the framework's linker
-options. Pick one per framework: one team found that adding `-lsqlite3` alongside the bundled
-driver let the release link resolve SQLite symbols to the system library instead of the bundled
-one, which failed at runtime on a newer iOS. Keep existing Android migrations; schema export
-continues to work.
+**Room → Room 3 (or Room 2.8 KMP).** Room 3.0 is stable since 1 July 2026 under new coordinates
+(`androidx.room3:room3-runtime`, KSP `androidx.room3:room3-compiler`, Gradle plugin `androidx.room3`).
+It is KSP-only, requires a `SQLiteDriver` (`BundledSQLiteDriver` is the usual choice), has no
+blocking DAO functions and publishes no `iosX64` artifacts. Room 2.8 (`androidx.room`) also has KMP
+artifacts and is the smaller step when the team wants to change one thing at a time. Either way:
+move entities, DAOs and the database class to `commonMain`; make every DAO function `suspend` or
+return `Flow`; add `@ConstructedBy` with an `expect object` implementing `RoomDatabaseConstructor`;
+run KSP for **every** declared target; keep the existing migrations. Exact setup, the Room 2 to
+Room 3 package move and the iOS linker pitfalls are in the `kmp-room-database` skill.
 
 **Hilt → Koin, or keep Hilt.** Hilt and Dagger run on the JVM/Android only and cannot appear in
 `commonMain`. Two valid paths:
@@ -81,12 +78,18 @@ continues to work.
   An Android Hilt module `@Provides` them. iOS builds the same graph with Koin or a small manual
   factory. Lowest risk for a large Hilt codebase.
 - *Move to Koin* (or a compile-time KMP DI such as kotlin-inject or Metro) for the shared graph,
-  and bridge into Android components with the DI library's Android integration.
+  and bridge into Android components with the DI library's Android integration. Koin 4 can add the
+  Koin Compiler Plugin for build-time graph checks; setup and version requirements are in the
+  `kmp-koin-di` skill, and Koin's own
+  [`di-migration`](https://github.com/InsertKoinIO/koin-skills/blob/main/skills/di-migration/SKILL.md)
+  skill covers Hilt/Dagger to Koin.
 
 **java.time → kotlinx-datetime.** `LocalDate`, `LocalDateTime`, `TimeZone`, `DateTimePeriod` map
 directly. Since kotlinx-datetime 0.7, `Instant` and `Clock` are the standard library's
-`kotlin.time.Instant` / `kotlin.time.Clock`. Formatting: use the library's format builders, or
-format in platform code if the UI needs locale-aware output.
+`kotlin.time.Instant` / `kotlin.time.Clock`; `kotlinx.datetime.Instant` is deprecated, so new code
+imports from `kotlin.time`. kotlinx.serialization ships serializers for `kotlin.time.Instant`.
+Formatting: use the library's format builders, or format in platform code if the UI needs
+locale-aware output.
 
 **RxJava → coroutines.** Migrate leaves first (repositories return `Flow`/`suspend`), bridge at the
 seam with `kotlinx-coroutines-rx3` (`asFlow()`, `asObservable()`, `rxSingle { }`), and delete the
@@ -117,6 +120,12 @@ wraps `SharedPreferences` and `NSUserDefaults`.
 **Timber → Kermit / Napier.** Both are KMP loggers with Android Logcat and Apple `os_log`/`NSLog`
 sinks. If the project already wraps logging in its own facade, keep the facade and swap the
 backend.
+
+**BuildConfig.** The Android-KMP library plugin does not generate `BuildConfig`, and iOS has none.
+Declare an interface such as `AppConfig` (base URL, feature flags, version name) in `commonMain`,
+implement it in the app module from the app's own `BuildConfig` and on iOS from the Xcode build
+settings, and bind both in DI. Google suggests [BuildKonfig](https://github.com/yshrsmz/BuildKonfig)
+when compile-time constants are needed in shared code. Never put secrets in either.
 
 ## 4. When there is no KMP replacement
 

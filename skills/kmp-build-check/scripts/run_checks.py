@@ -666,6 +666,8 @@ def render(results: list) -> str:
 # -- detection --------------------------------------------------------------------------------
 
 TASK_LINE = re.compile(r"^([A-Za-z0-9_.\-]+(?::[A-Za-z0-9_.\-]+)*)(?: - .*)?$")
+IOS_X64_WARNING = ("iosX64 (Intel simulator) target found: no check uses it. Compose Multiplatform 1.11+ "
+                   "removed it and Xcode 27 runs only on Apple silicon - add iosSimulatorArm64() and drop iosX64()")
 
 
 def parse_task_list(text: str) -> set:
@@ -739,7 +741,8 @@ def detect_from_tasks(tasks: set):
     if not found_tests:
         warnings.append("no JVM or Android host unit-test task found (with the Android KMP library plugin, "
                         "host tests exist only after withHostTest {} is configured)")
-    for target in ("IosSimulatorArm64", "IosX64", "IosArm64"):
+    # iosX64 is never proposed: Compose Multiplatform 1.11+ removed it and Xcode 27 runs on Apple silicon only.
+    for target in ("IosSimulatorArm64", "IosArm64"):
         if anywhere(f"linkDebugFramework{target}"):
             checks.append({"name": "iOS framework link", "platform": "ios", "task": f"linkDebugFramework{target}"})
             break
@@ -748,11 +751,11 @@ def detect_from_tasks(tasks: set):
             checks.append({"name": "iOS compile", "platform": "ios", "task": "compileKotlinIosSimulatorArm64"})
             warnings.append("no debug framework binary declared; the iOS check compiles but does not link")
         else:
-            warnings.append("no iOS target found: nothing will check iosMain")
+            warnings.append("no arm64 iOS target found: nothing will check iosMain")
     if anywhere("iosSimulatorArm64Test"):
         checks.append({"name": "iOS simulator tests", "platform": "ios", "task": "iosSimulatorArm64Test"})
-    elif anywhere("iosX64Test"):
-        checks.append({"name": "iOS simulator tests", "platform": "ios", "task": "iosX64Test"})
+    if any(re.match(r"^\w*IosX64$|^iosX64Test$", n) for names in by_module.values() for n in names):
+        warnings.append(IOS_X64_WARNING)
     return {"version": 1, "checks": checks, "consumers": []}, warnings
 
 
@@ -786,7 +789,7 @@ def detect_static(project: Path):
             "flavours": "productFlavors" in t,
             "ios_sim": bool(re.search(r"iosSimulatorArm64\s*\(", t)),
             "ios_x64": bool(re.search(r"iosX64\s*\(", t)),
-            "ios_any": bool(re.search(r"\bios(SimulatorArm64|X64|Arm64)\s*\(", t)),
+            "ios_any": bool(re.search(r"\bios(SimulatorArm64|Arm64)\s*\(", t)),
             "framework": bool(re.search(r"binaries\s*\.\s*framework|\bframework\s*\{|XCFramework\s*\(", t)),
             "cocoapods": bool(re.search(r"\bcocoapods\s*\{", t)),
             "jvm": sorted({(n or "jvm") for n in jvm}),
@@ -818,17 +821,17 @@ def detect_static(project: Path):
         checks.append({"name": "Unit tests (Android debug)", "platform": "android", "task": "testDebugUnitTest"})
     for name in sorted({n for i in info.values() for n in i["jvm"]}):
         checks.append({"name": f"Unit tests ({name})", "platform": "any", "task": f"{name}Test"})
+    # iosX64 is never proposed: Compose Multiplatform 1.11+ removed it and Xcode 27 runs on Apple silicon only.
     framework_mods = [p for p, i in info.items() if i["ios_any"] and i["framework"]]
     if framework_mods:
-        target = "IosSimulatorArm64" if any(info[p]["ios_sim"] for p in framework_mods) else (
-            "IosX64" if any(info[p]["ios_x64"] for p in framework_mods) else "IosArm64")
+        target = "IosSimulatorArm64" if any(info[p]["ios_sim"] for p in framework_mods) else "IosArm64"
         checks.append({"name": "iOS framework link", "platform": "ios", "task": f"linkDebugFramework{target}"})
     elif any(i["ios_sim"] for i in info.values()):
         checks.append({"name": "iOS compile", "platform": "ios", "task": "compileKotlinIosSimulatorArm64"})
     if any(i["ios_sim"] for i in info.values()):
         checks.append({"name": "iOS simulator tests", "platform": "ios", "task": "iosSimulatorArm64Test"})
-    elif any(i["ios_x64"] for i in info.values()):
-        checks.append({"name": "iOS simulator tests", "platform": "ios", "task": "iosX64Test"})
+    if any(i["ios_x64"] for i in info.values()):
+        warnings.append(IOS_X64_WARNING)
     for p, i in sorted(info.items()):
         if i["cocoapods"]:
             warnings.append(f"{p} uses the CocoaPods plugin: its framework link task has a different name - "

@@ -1,8 +1,8 @@
 ---
 name: kmp-feature-module
-description: Use when adding a new feature or library module to a Kotlin Multiplatform project - "create a module", "modularize this feature", a :feature module, settings.gradle.kts include lines, a logic/ui module split so SwiftUI can consume shared logic, an umbrella shared iOS framework, export() to Swift, com.android.kotlin.multiplatform.library, or a new module that builds on Android while Swift reports "Cannot find 'X' in scope".
+description: Use when adding a new feature or library module to a Kotlin Multiplatform project - "create a module", "modularize this feature", a :feature module, settings.gradle.kts include lines, a logic/ui module split so SwiftUI can consume shared logic, an umbrella shared iOS framework, export() to Swift, com.android.kotlin.multiplatform.library and its android target block (withHostTest, androidResources), or a new module that builds on Android while Swift reports "Cannot find 'X' in scope". Not for moving existing modules to AGP 9.
 license: Apache-2.0
-compatibility: Kotlin Multiplatform Gradle project on Kotlin 2.x with AGP 8.10+ or 9.x. iOS framework checks need macOS with Xcode.
+compatibility: Kotlin Multiplatform Gradle project. Default templates target AGP 9.x with the Android-KMP library plugin and Kotlin 2.5; older layouts (AGP 8.10+, androidTarget) are followed when the project uses them. iOS framework checks need macOS with Xcode. Checked December 2026.
 metadata:
   category: build
   platforms: android, ios
@@ -27,8 +27,10 @@ silently does not contain it.
 - Adding a platform API inside an existing module: use `kmp-expect-actual`.
 - Adding or upgrading a dependency or Gradle plugin: use `kmp-gradle-version-catalog`.
 - Auditing an existing module: use `kmp-module-health`.
-- Migrating existing modules to AGP 9: use the AGP 9 migration skill in
-  [Kotlin/kotlin-agent-skills](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-agp9-migration).
+- Migrating existing modules to AGP 9 (`androidTarget()` to the Android-KMP library plugin, splitting
+  the app entry point out): use JetBrains'
+  [`kotlin-tooling-agp9-migration`](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-agp9-migration).
+- Turning an Android-only app into KMP: use `android-to-kmp-migration`.
 
 ## Step 0 — Read the project first
 
@@ -38,8 +40,12 @@ existing sibling module.
 ```bash
 cat settings.gradle.kts                                        # include(...), includeBuild, catalog path
 find . -name build.gradle.kts -not -path '*/build/*' | sort    # existing modules
+grep -nE '^(agp|kotlin|composeMultiplatform|android-?[Gg]radle[A-Za-z-]*) *=' gradle/libs.versions.toml
+grep -rnE 'androidTarget\(|androidLibrary *\{|kotlin\.multiplatform\.library|com\.android\.library' \
+  --include=build.gradle.kts .                                 # which Android-target style siblings use
 grep -rln "binaries.framework" --include=build.gradle.kts .     # who produces the iOS framework
-grep -rn  "export(" --include=build.gradle.kts .                # what Swift can see today
+grep -rn  "export(" --include=build.gradle.kts .                # what Swift can see today (Obj-C framework)
+grep -rnE "swift *\{|swiftExport" --include=build.gradle.kts .  # Swift export instead of a framework?
 grep -rlE "composeMultiplatform|org.jetbrains.compose" --include=build.gradle.kts .
 ls build-logic buildSrc 2>/dev/null                            # convention plugins
 grep -rl "ComposeUIViewController" --include='*.kt' . | head -3  # iOS renders Compose?
@@ -48,7 +54,9 @@ grep -rl "ComposeUIViewController" --include='*.kt' . | head -3  # iOS renders C
 | Record | Where it shows up |
 |---|---|
 | Module naming (`:feature:notes`, `:notes`, `:features:notes-impl`) | `include(...)` lines |
-| Android plugin: `com.android.kotlin.multiplatform.library` (`kotlin { android { } }`) or `com.android.library` + `androidTarget()` | sibling build files |
+| Kotlin and AGP versions | `gradle/libs.versions.toml` |
+| Android target style: `com.android.kotlin.multiplatform.library` + `kotlin { android { } }` (current), `kotlin { androidLibrary { } }` (deprecated since AGP 9.1.0-alpha09), or `com.android.library` + `androidTarget()` (legacy) | sibling build files |
+| Swift interop: Objective-C framework (`binaries.framework` + `export(...)`) or Swift export (`export { swift { } }`) | the module iOS links |
 | iOS targets: `iosArm64`, `iosSimulatorArm64`, maybe `iosX64` | sibling build files — a new module declares the same set as its consumers |
 | Convention plugins (`id("com.example.kmp.library")`) | `build-logic/`, `buildSrc/` |
 | DI: Koin, kotlin-inject, Metro, manual | `startKoin`, `@Component` |
@@ -99,11 +107,27 @@ If a convention plugin exists, the build file is a few lines: apply it, set `nam
 dependencies. Otherwise copy the matching template from
 [references/gradle-templates.md](references/gradle-templates.md). Rules that apply either way:
 
-- **Android target.** With the AGP KMP library plugin, Android config lives in `kotlin { android { } }`.
-  Host tests and Android resources are **off by default**: add `withHostTest {}` or no
-  `androidHostTest` runs, and `androidResources { enable = true }` if the module uses Compose
-  resources or `res/` (without it, Compose resources fail at runtime). The plugin has no build types,
-  flavours or `BuildConfig`; pass configuration in from the app through DI.
+- **Android target (default).** Apply `com.android.kotlin.multiplatform.library` and put all Android
+  config in `kotlin { android { } }`; there is no top-level `android { }` block. On AGP 8.12+ the
+  block is `android { }`; `androidLibrary { }` is deprecated since AGP 9.1.0-alpha09, so only an
+  AGP 8.10–8.11 build uses it. Kotlin 2.5 deprecates `androidTarget()` with `com.android.library` on
+  every AGP version, and AGP 9 accepts it only behind legacy opt-outs. Use it in a new module **only**
+  when every sibling still does (legacy, follow the project); migrate separately.
+- **Opt-ins on the Android-KMP plugin.** Everything below is off by default, so a module that needs
+  it must ask for it inside `kotlin { android { } }`:
+
+  | Need | DSL | Without it |
+  |---|---|---|
+  | Host (unit) tests in `src/androidHostTest` | `withHostTest {}` | `androidHostTest` never compiles or runs |
+  | Device tests in `src/androidDeviceTest` | `withDeviceTest { instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }` | no instrumented test task |
+  | Android `res/` (in `src/androidMain/res`) or Compose resources | `androidResources { enable = true }` | Compose resources fail at runtime |
+  | Java sources in `androidMain` | `withJava()` | Java sources are not compiled |
+  | Consumer R8 keep rules | `optimization { consumerKeepRules.apply { publish = true; file("consumer-rules.pro") } }` | rules are not shipped to the app |
+
+- **No variants.** The plugin has one variant: no build types, flavours or `BuildConfig`. Pass
+  configuration in from the app through DI. Compose tooling for previews goes on
+  `"androidRuntimeClasspath"(...)` in the top-level `dependencies { }`, not `debugImplementation`
+  (AGP 9.0.0-beta01+).
 - **iOS targets.** Declare at least every target of each module that will depend on this one. A
   consumer with `iosX64()` cannot depend on a module without it. `iosX64` is only for Intel-Mac simulators and is a Tier 3 target
   in current Kotlin (see the [target support page](https://kotlinlang.org/docs/native-target-support.html)).
@@ -219,6 +243,15 @@ and runs, Gradle is green, and Swift later reports `Cannot find 'NotesListViewMo
 `export` is not transitive: if `NotesListViewModel` exposes `Note` from `:core:model`, export
 `:core:model` too. Done when the header check in **Verify** finds the class.
 
+**If the project uses Swift export** (`export { swift { } }`, Beta in Kotlin 2.5.0, iOS 18+), there
+is no Objective-C header and no `export(...)` call. Each exported Gradle module becomes its own Swift
+module, and `api` dependencies of the linked module are exported automatically. A new `:logic`
+module is therefore a new Swift module: give it a stable name with `export { swift { moduleName =
+"NotesLogic" } }` in its own build file, and expect Swift call sites to import it by that name. Never
+link a Swift export build and an Objective-C framework into the same Xcode target (two Kotlin
+runtimes). Setup and mappings: `kmp-swiftui-interop` and
+[Swift export](https://kotlinlang.org/docs/native-swift-export.html).
+
 ### 8. Add the first test
 
 Add one ViewModel or use-case test in `commonTest` using the project's test style (default
@@ -260,9 +293,11 @@ done
 | Task | Shape A | Shape B |
 |---|---|---|
 | Plugins | KMP, Android KMP library, Compose MP, Compose compiler | `:logic`: KMP, Android KMP library. `:ui`: plus Compose |
+| Android block | `kotlin { android { namespace; compileSdk; minSdk } }` + opt-ins it needs | same in each module |
+| Preview tooling | `"androidRuntimeClasspath"(...)` | same, in `:ui` |
 | iOS targets | same as consumers | `:logic` only; `:ui` is Android-only |
 | `binaries.framework` | no (unless iOS links this module) | no; the umbrella has it |
-| Umbrella edits | none, unless Swift calls it | `api(project(...))` **and** `export(project(...))` |
+| Umbrella edits | none, unless Swift calls it | `api(project(...))` **and** `export(project(...))` (Swift export: `api` only) |
 | Android app edit | via the module that hosts the NavHost | `implementation(project(":feature:<name>:ui"))` |
 | DI | `val <name>Module` registered in the app graph | same, in `:logic`; UI-only bindings in `:ui` |
 | Navigation | `NavGraphBuilder.<name>Graph(...)` | same, in `:ui` |
@@ -282,6 +317,7 @@ real ones with `./gradlew :feature:notes:logic:tasks --all | grep -iE 'compile|t
 ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64               # Shape B umbrella, macOS only
 grep -c 'swift_name("NotesListViewModel")' \
   shared/build/bin/iosSimulatorArm64/debugFramework/Shared.framework/Headers/Shared.h   # expect >= 1
+# (Objective-C framework only; with Swift export, build the Xcode scheme and call the type from Swift)
 ./gradlew :androidApp:assembleDebug                                 # or :composeApp:assembleDebug
 ```
 
@@ -298,9 +334,14 @@ Then run the feature-boundary check above, and build the iOS app in Xcode if a s
 | New module declares different iOS targets than its consumer | `No matching variant` / could not resolve for `iosX64` or similar | Copy the target list from the consuming module |
 | `binaries.framework` in every feature module | Extra link tasks and framework files nobody ships | Frameworks only where iOS links |
 | Two Kotlin frameworks linked into one iOS app | Each carries its own Kotlin runtime; shared types are not the same type in Swift | One umbrella framework per app |
+| New module on `androidTarget()` + `com.android.library` when siblings use the Android-KMP plugin | Deprecated in Kotlin 2.5 on every AGP version; AGP 9 needs legacy opt-outs that AGP 10 removes | `com.android.kotlin.multiplatform.library` + `kotlin { android { } }` |
+| `androidLibrary { }` copied from an older guide | Deprecated since AGP 9.1.0-alpha09; scheduled for removal | Rename the block to `android { }` (AGP 8.12+) |
 | Forgot `withHostTest {}` with the AGP KMP plugin | `androidHostTest` sources silently never compile or run | Enable host tests in `kotlin { android { } }` |
 | Compose resources without `androidResources { enable = true }` | Builds, then fails at runtime on Android | Enable Android resources in that module |
 | Reading `BuildConfig` in a library module | The AGP KMP library plugin generates none | Inject config from the app module |
+| `debugImplementation(ui-tooling)` in a KMP module | The plugin has no build types, so there is no debug configuration | `"androidRuntimeClasspath"(libs.compose.ui.tooling)` |
+| `consumer-rules.pro` present but never published | The new plugin ships consumer keep rules only on request; the app's R8 strips reflected classes | `optimization { consumerKeepRules.apply { publish = true; file(...) } }` |
+| Swift export and an Objective-C framework linked into one Xcode target | Two Kotlin runtimes in one app | One interop mode per Xcode target |
 | DI module never registered | Runtime `NoDefinitionFoundException` on first screen open | Add it to the app graph in step 5 |
 
 ## Related skills
@@ -310,7 +351,10 @@ Then run the feature-boundary check above, and build the iOS app in Xcode if a s
 - `kmp-module-health` — audit the module once it exists.
 - `compose-multiplatform-navigation`, `kmp-swiftui-interop`, `kmp-xcframework-distribution` in this repo,
   for navigation depth, the Swift side of the umbrella, and shipping it as an XCFramework.
-- [Kotlin/kotlin-agent-skills](https://github.com/Kotlin/kotlin-agent-skills) — AGP 9 migration and
-  Kotlin/Native build performance.
-- [Kotlin Multiplatform docs](https://kotlinlang.org/docs/multiplatform/) and
-  [Android KMP library plugin](https://developer.android.com/kotlin/multiplatform/plugin).
+- `android-to-kmp-migration` — when the project is not KMP yet.
+- [`kotlin-tooling-agp9-migration`](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-agp9-migration)
+  (JetBrains) — move existing `androidTarget()` modules to the Android-KMP plugin; the same repo has
+  Kotlin/Native build-performance skills.
+- [Kotlin Multiplatform docs](https://kotlinlang.org/docs/multiplatform/),
+  [Android KMP library plugin](https://developer.android.com/kotlin/multiplatform/plugin) and
+  [Swift export](https://kotlinlang.org/docs/native-swift-export.html).

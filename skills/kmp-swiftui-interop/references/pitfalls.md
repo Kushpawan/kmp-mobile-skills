@@ -10,6 +10,7 @@ Contents
 6. SwiftUI rendering — native components and the iOS 26 alert tint trap
 7. Accessibility identifiers
 8. Previews and tests
+9. Hosting, iOS 27 and Compose Multiplatform views
 
 Each item: symptom → cause → fix.
 
@@ -63,6 +64,14 @@ Each item: symptom → cause → fix.
 - **Swift 6 "non-Sendable type" errors on every Kotlin type.** Kotlin classes are imported without
   Sendable annotations. Use `@preconcurrency import SharedKit` and confine Kotlin objects to the
   `@MainActor` model; do not blanket-add `@unchecked Sendable` extensions.
+- **New diagnostics after creating a target in Xcode 26 or 27.** New app targets set
+  `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` and `SWIFT_APPROACHABLE_CONCURRENCY = YES`, so every
+  undeclared Swift type and function is main-actor isolated. Code that hands a Kotlin object to a
+  `nonisolated` or `@concurrent` function, or into a detached task, now crosses an isolation
+  boundary and the non-Sendable Kotlin type is flagged. Keep Kotlin objects on the main actor and let
+  Kotlin move work off main (`withContext`), instead of marking Swift code `nonisolated` to silence
+  the warning. Existing targets keep their old settings — compare both targets' build settings when
+  an app and an extension disagree.
 - **`suspend` call crashes or hangs when called off-main without SKIE.** The default export
   restricts the thread that may start a `suspend` call. SKIE lifts it; otherwise call from the main
   thread or set `kotlin.native.binary.objcExportSuspendFunctionLaunchThreadRestriction=none` in
@@ -90,7 +99,16 @@ Each item: symptom → cause → fix.
   file.
 - **Two Kotlin frameworks in one app.** Each embeds its own Kotlin runtime and its own copies of
   shared types: `AKit.KotlinThrowable` is not `BKit.KotlinThrowable`, and a `Note` from one cannot be
-  passed to the other. Ship one umbrella framework (see `kmp-xcframework-distribution`).
+  passed to the other. Ship one umbrella framework (see `kmp-xcframework-distribution`). The same
+  applies to linking a Swift export module and an Objective-C framework into one Xcode target — two
+  runtimes; the Kotlin docs forbid it.
+- **Swift export: a declaration silently missing.** Default arguments, `Mutable*` collection
+  parameters, parameters such as `Box<String>`, reified functions and properties named
+  `description` / `hash` are not exported. Check the generated interface; adjust the Kotlin
+  signature.
+- **Swift export: name clashes with SwiftUI.** Kotlin types named `Color`, `Shape` or `Result` become
+  ambiguous in Swift files that also import SwiftUI or Foundation. Rename in Kotlin or qualify with
+  the module name (`Shared.Color`).
 - **`Int` arithmetic surprises.** Kotlin `Int` is Swift `Int32`. Convert explicitly at the boundary;
   prefer `Long` for counts that can grow.
 - **`switch` over a Kotlin enum needs `default`** without SKIE — so a new Kotlin case compiles and
@@ -152,3 +170,25 @@ from the app's SwiftUI design system; never inline raw colours, fonts or spacing
   streams so `await model.observe()` returns, and test Kotlin behaviour in Kotlin `commonTest`.
 - **Mocking a Kotlin class in Swift fails.** Kotlin classes are final in Swift. Mock at a Swift
   protocol, or depend on a Kotlin interface.
+
+## 9. Hosting, iOS 27 and Compose Multiplatform views
+
+- **App built with the iOS 27 SDK does not launch.** Apple (WWDC26 session 278): "UIScene lifecycle
+  is now required when building with the latest SDKs." A SwiftUI `@main App` with `WindowGroup` is
+  scene-based. A UIKit `AppDelegate` that creates its own `window` and hosts
+  `ComposeUIViewController()` without a `UIWindowSceneDelegate` and scene manifest is not — migrate
+  it to scene lifecycle.
+- **Layout wrong in iPhone Mirroring or on iPad.** iPhone apps are resizable there and keep the phone
+  idiom. Code that sizes from `UIScreen.main` (Kotlin: `UIScreen.mainScreen`), checks
+  `userInterfaceIdiom` or interface orientation, or reads screen bounds lays out for the wrong
+  space. Use the view's own size, size classes, `window?.windowScene?.screen` and
+  `traitCollection.displayScale`; in Compose, use the composable's constraints or window size
+  classes.
+- **Compose view inside SwiftUI has the wrong height.** Since Compose Multiplatform 1.13 the view
+  reports a preferred size (`PreferredSizeReportingStrategy.SizeThatFits` by default). Forward
+  SwiftUI's proposal from `sizeThatFits(_:uiView:context:)` (iOS 16+) to the view's
+  `sizeThatFits`, and give the Compose content a wrapping dimension instead of
+  `Modifier.fillMaxSize()`. Below iOS 16 use `PreferredSizeReportingStrategy.IntrinsicContentSize`
+  in `ComposeUIView(configure = { … })`.
+- **Crash at launch with Compose Multiplatform.** `CADisableMinimumFrameDurationOnPhone` is missing
+  from `Info.plist`; Compose requires it.

@@ -70,8 +70,9 @@ Notes:
   variant.
 - A library that ships a klib and declares no `framework {}` has no link task. Use
   `compileKotlinIosSimulatorArm64` (kind `ios_compile`) instead.
-- Use `iosSimulatorArm64Test` on Apple-silicon Macs and `iosX64Test` on Intel Macs. `iosArm64Test`
-  builds a device binary that the Mac cannot run.
+- Use `iosSimulatorArm64Test` for iOS tests. `iosArm64Test` builds a device binary that the Mac
+  cannot run. Do not configure `iosX64` tasks: Compose Multiplatform 1.11+ removed the target and
+  Xcode 27 runs only on Apple silicon.
 
 ## Consumers: validating a library change
 

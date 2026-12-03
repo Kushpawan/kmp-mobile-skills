@@ -12,6 +12,7 @@ Contents
 8. Optional: a Swift protocol boundary for previews and tests
 9. Swift tests
 10. Variant: without SKIE
+11. Variant: Swift export (Kotlin 2.5.0+, iOS 18+)
 
 ## 1. Assumptions
 
@@ -136,7 +137,10 @@ import SharedKit
 
 /// Deliberately NOT actor-isolated, so its deinit can touch `owner` on any Swift toolchain.
 /// The @MainActor model below holds it; when the model is released, the Kotlin scope is cancelled.
-final class NotesOwnerHandle {
+/// `nonisolated` keeps it that way in targets whose default actor isolation is MainActor
+/// (Xcode 26+ templates); without it the class is inferred @MainActor, and a plain deinit may not
+/// touch its non-Sendable state (SE-0371). Drop the keyword on toolchains before Swift 6.1.
+nonisolated final class NotesOwnerHandle {
     let owner: NotesViewModelOwner
     init(_ owner: NotesViewModelOwner) { self.owner = owner }
     deinit { owner.clear() }
@@ -439,3 +443,68 @@ released (the handle pattern from section 4 works here too). Values arrive on th
 the scope uses `Dispatchers.Main`; any other dispatcher means hopping to the main actor in Swift.
 `FlowWatcher` is a generic *class*, so its type parameter survives into Swift; a generic function
 would not.
+
+## 11. Variant: Swift export (Kotlin 2.5.0+, iOS 18+)
+
+Same Kotlin code (sections 2 and 3), exported with `export { swift { moduleName = "Shared" } }`
+instead of an Objective-C framework, and no SKIE. Assume the notes package is the module's
+`rootPackage`, so its declarations are top level in Swift; otherwise qualify them with the package
+namespace (`notes.NotesViewModelOwner`). Confirm every name in the generated Swift interface.
+
+```swift
+import Observation
+import Shared
+
+@MainActor
+@Observable
+final class NotesModel {
+    private(set) var state: NotesUiState
+    private let handle: NotesOwnerHandle          // same handle as section 4
+
+    init(owner: NotesViewModelOwner) {
+        handle = NotesOwnerHandle(owner)
+        state = owner.viewModel.state.value       // StateFlow arrives with a typed .value
+    }
+
+    /// The Kotlin collection runs on Dispatchers.Default; the loop body resumes on the main actor.
+    func observe() async {
+        do {
+            for try await newState in handle.owner.viewModel.state.asAsyncSequence() {
+                state = newState
+            }
+        } catch {
+            // CancellationError when SwiftUI cancels .task; a StateFlow does not otherwise fail.
+        }
+    }
+
+    func refresh() { handle.owner.viewModel.onAction(action: NotesAction.Refresh.shared) }
+    func delete(id: String) { handle.owner.viewModel.onAction(action: NotesAction.Delete(id: id)) }
+}
+
+struct NotesScreen: View {
+    let model: NotesModel
+
+    var body: some View {
+        Group {
+            switch model.state.sealedType() {            // exhaustive; no default needed
+            case .loading:
+                ProgressView()
+            case .content(let content):                  // content.value is the Kotlin instance
+                List(content.value.notes, id: \.id) { note in Text(note.title) }
+            case .error(let error):
+                Text(error.value.message)
+            }
+        }
+        .task { await model.observe() }
+    }
+}
+```
+
+Differences from the SKIE version: `import Shared` instead of `SharedKit`; `for try await … in
+flow.asAsyncSequence()` instead of `for await … in flow`; `sealedType()` with `.value` instead of
+`onEnum(of:)`; nested Kotlin types stay nested (`NotesAction.Delete`, not `NotesActionDelete`);
+`initKoin()` keeps its name (no `doInit…`) and has no `KoinIosKt` facade. Lifecycle rules do not
+change: create the model once, collect in `.task`, clear the Kotlin `ViewModelStore`.
+`NotesViewModel` extends a library class (`androidx.lifecycle.ViewModel`); if the build fails inside
+that dependency's generated code, hide the dependency with `SwiftExportVisibility.HIDDEN` and keep
+library types out of the Swift-facing signatures.

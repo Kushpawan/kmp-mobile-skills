@@ -1,18 +1,18 @@
 # Testing a Koin graph in Kotlin Multiplatform
 
-Two different questions, two different tests:
+As of Koin 4.2.2 and Koin Compiler Plugin 1.2.3 (Dec 2026). Two questions, two kinds of check:
 
 - **Does the class behave?** Construct it with fakes. No Koin.
-- **Does the graph resolve?** Verify the modules, or resolve the roots in an isolated Koin.
+- **Is the graph complete?** With the Compiler Plugin, the build answers it. Without the plugin, a
+  JVM `verify()` test does.
 
 ## Contents
 
 1. [Unit tests without Koin](#1-unit-tests-without-koin)
-2. [Static verification with verify()](#2-static-verification-with-verify)
-3. [Resolving the real graph in an isolated Koin](#3-resolving-the-real-graph-in-an-isolated-koin)
-4. [Overriding bindings with fakes](#4-overriding-bindings-with-fakes)
+2. [Graph check with the Compiler Plugin](#2-graph-check-with-the-compiler-plugin)
+3. [Graph check without the plugin: verify()](#3-graph-check-without-the-plugin-verify)
+4. [Overriding platform bindings in commonTest](#4-overriding-platform-bindings-in-commontest)
 5. [Tests that need the global Koin](#5-tests-that-need-the-global-koin)
-6. [Catching accidental overrides](#6-catching-accidental-overrides)
 
 ## 1. Unit tests without Koin
 
@@ -28,149 +28,123 @@ class ProfileViewModelTest {
     fun should_showProfile_when_repositorySucceeds() = runTest(dispatcher) {
         val viewModel = ProfileViewModel(
             profileId = "p-1",
-            getProfileUseCase = GetProfileUseCase(FakeProfileRepository(profile = sampleProfile)),
+            getProfile = GetProfileUseCase(FakeProfileRepository(profile = sampleProfile)),
         )
-
         advanceUntilIdle()
-
         assertEquals(sampleProfile, viewModel.state.value.profile)
     }
 }
 ```
 
-Most tests in a healthy codebase look like this. A class that is hard to construct without Koin has
-too many dependencies, or reaches into Koin itself (`KoinComponent` inside business logic) — fix the
-class, not the test.
+Most tests look like this. A class that is hard to build without Koin has too many dependencies or
+reaches into Koin itself (`KoinComponent` in business code) — fix the class, not the test.
 
-## 2. Static verification with verify()
+## 2. Graph check with the Compiler Plugin
 
-`verify()` inspects each definition's constructor and reports parameter types no definition
-provides. It lives in the JVM source set of `koin-test`, so the test goes in a JVM test source set
-(`androidUnitTest`, `androidHostTest` with the KMP Android library plugin, or `jvmTest`).
+The plugin checks the full graph at each entry point (`startKoin`, `koinApplication`,
+`koinConfiguration`, `@KoinApplication`) and every call site (`get()`, `inject()`,
+`koinViewModel()`) while the code compiles. Errors carry stable codes such as `[KOIN-D001]`
+(missing dependency) and `[KOIN-D002]` (missing definition at a call site). The official Koin skills
+no longer emit `verify()` or `checkModules()` tests, and the Koin docs say a `verify()` test adds
+nothing where the plugin covers the graph.
+
+Keep or add a `verify()` test only where the plugin cannot check:
+
+- the module list is built at run time (`modules(*list)`, `if`/`when`) — the build warns `KOIN-W003`;
+- a library module that has no `startKoin` of its own and is assembled elsewhere;
+- lazy modules or modules loaded later with `loadKoinModules`.
+
+Prove the build check is live once ("check that the check runs"): remove one definition a class
+needs, build, expect `[KOIN-D001]`, restore it. Any `[KOIN-…]` code you cannot fix from the report
+goes to the official `koin-diagnose` skill.
+
+Test code is compile-checked too: a `get<T>()` in a test for a value only `declare`d at run time
+can fail the build with `[KOIN-D002]`. Assert on what the value drives instead.
+
+## 3. Graph check without the plugin: verify()
+
+`verify()` is a `Module` extension in `koin-test`, available on the JVM only. It reads each
+definition's constructor and checks every parameter type has a definition; it runs nothing. Put the
+test in a JVM test source set (`androidHostTest` with the KMP Android library plugin,
+`androidUnitTest`, or `jvmTest`).
 
 ```kotlin
-// androidUnitTest — di/KoinModulesTest.kt
-class KoinModulesTest {
-
+// androidHostTest — di/AppModuleCheck.kt
+class AppModuleCheck {
     @Test
-    fun should_resolveAllDefinitions_when_appModulesVerified() {
-        // verify() checks one module plus its includes, so wrap the whole app graph in one module —
-        // verifying feature modules one by one reports their cross-module dependencies as missing.
-        val appGraph = module { includes(appModules()) }
-
-        appGraph.verify(
-            extraTypes = listOf(
-                Context::class,              // supplied by androidContext(...) at start-up
-                SavedStateHandle::class,     // supplied by the ViewModel's creation extras
-            ),
+    fun should_resolveAllDefinitions_when_appModuleVerified() {
+        appModule.verify(                                     // org.koin.test.verify.verify
+            extraTypes = listOf(Context::class),             // supplied by androidContext(...) at start
             injections = injectedParameters(
-                definition<ProfileViewModel>(String::class),   // profileId comes from parametersOf(...)
+                definition<ProfileViewModel>(String::class), // profileId comes from parametersOf(...)
             ),
         )
     }
 }
 ```
 
-Imports: `org.koin.test.verify.verify`, `org.koin.test.verify.definition`,
-`org.koin.test.verify.injectedParameters`. `checkModules()` is deprecated in favour of `verify()`.
+- `appModule` must `includes(...)` every feature module; unlinked modules go through
+  `listOf(a, b).verifyAll()`.
+- `androidVerify()` from `koin-android-test` adds `Context`, `SavedStateHandle` and other Android
+  types for you.
+- Because the test runs on the JVM, it sees the Android `actual` platform module. The iOS bindings
+  are covered by section 4.
+- `verify()` reads constructors only: a `get(named("x"))` inside a lambda passes and can still fail
+  at run time. `checkModules()` is deprecated; migrate it to `verify()` or the plugin.
 
-`verify()` reads constructors; it does not run definition lambdas. A lambda that calls
-`get(named("x"))` with a qualifier nobody declares passes `verify()` and fails at runtime — section 3
-catches that.
+## 4. Overriding platform bindings in commonTest
 
-## 3. Resolving the real graph in an isolated Koin
-
-`koinApplication { }` builds a Koin instance without touching the global context, so it cannot
-collide with other tests. It runs in `commonTest`, so it exercises the iOS bindings too.
+`koinApplication { }` builds an isolated Koin that never touches the global one. It runs in
+`commonTest`, so it exercises the iOS `actual` module on iOS targets. The module loaded last wins,
+so put fakes after the real modules:
 
 ```kotlin
 // commonTest — di/KoinGraphTest.kt
-class KoinGraphTest {
+val testOverrides = module {
+    single<SecureStore> { InMemorySecureStore() }          // replaces Keychain / Android keystore
+    single<ProfileApi> { FakeProfileApi(profile = sampleProfile) }
+}
 
+class KoinGraphTest {
     @Test
     fun should_resolveRootDependencies_when_graphStarts() {
-        val app = koinApplication {
-            modules(appModules() + testPlatformOverrides)
-        }
+        val koin = koinApplication { modules(appModule, testOverrides) }.koin
         try {
-            app.koin.get<ProfileRepository>()
-            app.koin.get<HttpClient>(named("authenticated"))
-            app.koin.get<GetProfileUseCase>()
+            assertNotNull(koin.get<GetProfileUseCase>())   // builds the transitive graph below it
         } finally {
-            app.close()
+            koin.close()
         }
     }
 }
-
-// Replace bindings that need a real device: Keychain, Android Context, file paths.
-val testPlatformOverrides = module {
-    single<SecureStore> { InMemorySecureStore() }
-}
 ```
 
-Resolve the roots — repositories, use cases, the authenticated client. Each `get()` builds the
-transitive graph below it, so a handful of roots covers most definitions.
-
-## 4. Overriding bindings with fakes
-
-The last definition of a type + qualifier wins (overrides are allowed by default), so append
-overrides after the real modules:
-
-```kotlin
-val app = koinApplication {
-    modules(appModules() + module {
-        single<ProfileApi> { FakeProfileApi(profile = sampleProfile) }
-    })
-}
-```
-
-Overriding a binding that has a qualifier needs the same qualifier:
-`single<HttpClient>(named("authenticated")) { mockClient }`.
+- A lambda definition (`single<T> { Fake() }`) works as an override in every style, including
+  Compiler Plugin DSL and Annotations projects.
+- If the app starts Koin with `allowOverride(false)`, mark each test definition with `.override()`.
+- Use hand-written fakes: MockK does not run on iOS, and `declareMock` needs a mock provider such
+  as MockK.
 
 ## 5. Tests that need the global Koin
 
-Some code calls `KoinComponent.get()` or `koinViewModel()` and needs the global context. Start and
-stop it around every test, never once per class or suite:
+Code that calls `KoinComponent.get()` (an `iosMain` helper, for example) needs the global context.
+Start and stop it around every test, never once per class:
 
 ```kotlin
-// commonTest — profile/ProfileDependenciesTest.kt
+// commonTest — di/ProfileDependenciesTest.kt
 class ProfileDependenciesTest : KoinTest {
-
-    @BeforeTest
-    fun setUp() {
-        startKoin { modules(appModules() + testPlatformOverrides) }
-    }
-
-    @AfterTest
-    fun tearDown() {
-        stopKoin()        // otherwise the next test throws KoinApplicationAlreadyStartedException
-    }
+    @BeforeTest fun setUp() { startKoin { modules(appModule, testOverrides) } }
+    @AfterTest fun tearDown() { stopKoin() }   // otherwise the next test throws KoinApplicationAlreadyStartedException
 
     @Test
-    fun should_returnUseCase_when_facadeAsked() {
-        assertNotNull(ProfileDependencies().getProfileUseCase())
+    fun should_returnUseCase_when_helperAsked() {
+        assertNotNull(get<GetProfileUseCase>())
     }
 }
 ```
 
-`loadKoinModules(module)` and `unloadKoinModules(module)` add or remove modules on an already
-started Koin — useful for one test that needs an extra binding.
+Tests that use the global context cannot run in parallel in one process. JVM-only projects can use
+`KoinTestRule` (`koin-test-junit4`) or `KoinTestExtension` (`koin-test-junit5`), which start and stop
+Koin per test; they do not exist in `commonTest`.
 
-## 6. Catching accidental overrides
-
-Two modules defining the same type silently override each other in production. A test with
-overrides disabled turns that into a failure:
-
-```kotlin
-@Test
-fun should_haveNoDuplicateDefinitions_when_appModulesLoaded() {
-    val app = koinApplication {
-        allowOverride(false)                 // a duplicate throws DefinitionOverrideException
-        modules(appModules())
-    }
-    app.close()
-}
-```
-
-If the app overrides a library's default binding on purpose, exclude that pair or this test fails by
-design — document the intended override next to it.
+Official reference: <https://insert-koin.io/docs/reference/koin-test/testing/> and
+<https://insert-koin.io/docs/reference/koin-test/verify/>.

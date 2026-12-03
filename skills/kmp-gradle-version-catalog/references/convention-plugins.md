@@ -68,7 +68,13 @@ The plugin code needs the Gradle plugins as libraries, so add catalog entries fo
 android-gradlePlugin = { module = "com.android.tools.build:gradle", version.ref = "agp" }
 kotlin-gradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 compose-gradlePlugin = { module = "org.jetbrains.compose:compose-gradle-plugin", version.ref = "composeMultiplatform" }
+# Only when a convention plugin applies them:
+androidx-room3-gradlePlugin = { module = "androidx.room3:room3-gradle-plugin", version.ref = "room3" }
+koin-compiler-gradlePlugin = { module = "io.insert-koin:koin-compiler-gradle-plugin", version.ref = "koin-plugin" }
 ```
+
+The Android-KMP library plugin (`com.android.kotlin.multiplatform.library`) ships inside the AGP
+artifact, so `android-gradlePlugin` already covers it.
 
 ```kotlin
 // build-logic/convention/build.gradle.kts
