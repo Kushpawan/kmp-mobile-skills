@@ -1,6 +1,6 @@
 ---
 name: kmp-secure-storage
-description: Use when storing access tokens, refresh tokens, API keys or other secrets from Kotlin Multiplatform shared code — Android Keystore, a replacement for deprecated EncryptedSharedPreferences, iOS Keychain (SecItemAdd, SecItemCopyMatching, kSecAttrAccessible), wiping data on logout, biometric-gated secrets — or when tokens sit in SharedPreferences, DataStore or NSUserDefaults, survive logout or reinstall, appear in logs, or Keychain calls fail with -34018 or -25308.
+description: Use when storing access tokens, refresh tokens, API keys or other secrets from Kotlin Multiplatform shared code — Android Keystore, a replacement for deprecated EncryptedSharedPreferences, iOS Keychain (SecItemAdd, SecItemCopyMatching, kSecAttrAccessible), wiping data on logout, biometric-gated secrets, Android 17 Keystore key limits — or when tokens sit in SharedPreferences, DataStore or NSUserDefaults, survive logout or reinstall, appear in logs, key creation fails with ERROR_TOO_MANY_KEYS, or Keychain calls fail with -34018 or -25308.
 license: Apache-2.0
 compatibility: Kotlin Multiplatform project (Android + iOS). Android Keystore needs a device or emulator to test; iOS Keychain steps need macOS with Xcode.
 metadata:
@@ -23,6 +23,8 @@ logout wipes everything the session left behind.
   survives logout or an iOS reinstall; tokens in Logcat or the Xcode console; Keychain status
   `-34018` (`errSecMissingEntitlement`) or `-25308` (`errSecInteractionNotAllowed`).
 - Adding biometric unlock in front of a stored secret.
+- Key generation failing with `KeyStoreException` / `ERROR_TOO_MANY_KEYS` on Android 17, or a design
+  that creates a Keystore key per record.
 
 ## When not to use
 
@@ -31,6 +33,8 @@ logout wipes everything the session left behind.
   skill covers small values.
 - A full security review of the app — **mobile-security-review**.
 - Where the token is *used* (bearer auth, refresh) — **kmp-data-layer**.
+- Signing users back in silently after an Android device restore — Google's `restore-credentials`
+  skill (Credential Manager restore keys); this skill makes sure the old ciphertext is not restored.
 
 ## Step 0 — Read the project first
 
@@ -48,6 +52,7 @@ grep -rn "allowBackup\|fullBackupContent\|dataExtractionRules" --include=Android
 | multiplatform-settings `KeychainSettings` on iOS | A reasonable iOS backend (marked experimental by the library); pair it with an encrypted Android implementation. |
 | Tokens in plain prefs, DataStore, `NSUserDefaults` or a Room table | Treat as a defect: migrate (step 8). |
 | `allowBackup="true"` without exclusion rules | Add rules (step 7). |
+| A Keystore alias built from an id (one key per note, message or user) | Replace with one master key (step 3); Android 17 caps keys per app. |
 
 ## Workflow
 
@@ -91,6 +96,15 @@ AES-256-GCM key generated inside the Android Keystore (never exportable), a fres
 ciphertext stored Base64-encoded in a dedicated Preferences DataStore file that is excluded from
 backup. Full implementation, failure handling and tests:
 [references/android-keystore.md](references/android-keystore.md).
+
+**One master key, not a key per record.** The Keystore is shared by every app on the device, and
+Android 17 enforces a per-app limit: 50,000 keys for apps targeting Android 17 (API 37), 200,000 for
+others. Past it, key creation fails with a `KeyStoreException` whose `getNumericErrorCode()` is
+`ERROR_TOO_MANY_KEYS` (target 37) or `ERROR_INCORRECT_USAGE`. Encrypt every value with the one
+app-wide alias (plus, if needed, one separate alias for biometric-bound secrets — step 9); if you need
+per-record keys, derive or wrap them under the master key (for example a Tink keyset) instead of
+minting Keystore entries. Map a key-creation failure to `SecureStoreException`; check on a device how
+it surfaces for your `minSdk`, since it can arrive wrapped in another exception.
 
 Do not add `androidx.security:security-crypto` to new code: all of its APIs are deprecated "in
 favour of existing platform APIs and direct use of Android Keystore".
@@ -219,6 +233,11 @@ token reads.
   `KeyPermanentlyInvalidatedException`) — fall back to a full sign-in, never to the unlocked path.
 - Do not gate the refresh token that background sync needs; gate a separate secret or the UI.
 
+**Showing a secret on screen** (a recovery code, an API key the user copies): set `FLAG_SECURE` on
+that window on Android — for apps targeting Android 17, `setContentCaptureEnabled(false)` no longer
+stops content capture, so `FLAG_SECURE` is the only control — and cover the app-switcher snapshot on
+iOS. **mobile-security-review** has the Compose and SwiftUI code.
+
 ### 10. Test with a fake; test the real stores on devices
 
 ```kotlin
@@ -247,7 +266,7 @@ class InMemorySecureStore : SecureStore {
 
 | Concern | Android | iOS |
 |---|---|---|
-| Key / item | AES-256-GCM key in `AndroidKeyStore` | `kSecClassGenericPassword`, service + account |
+| Key / item | One app-wide AES-256-GCM key in `AndroidKeyStore` (per-app key cap on Android 17) | `kSecClassGenericPassword`, service + account |
 | Storage | Dedicated Preferences DataStore file, Base64(IV + ciphertext) | Keychain item `kSecValueData` |
 | Accessibility | Keystore default; optional user authentication | `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` |
 | Backup | Exclude the file from `cloud-backup` and `device-transfer` | `ThisDeviceOnly` items never leave the device |
@@ -292,6 +311,8 @@ Manual checks on both platforms — each one a separate line in the report:
 | `SecItemAdd` without update-first | `errSecDuplicateItem` (-25299) on the second write | Update, then add on `errSecItemNotFound` |
 | `CFBridgingRetain` without a matching release | Secret bytes leak for the process lifetime | Release every bridged value (reference shows the pattern) |
 | New code on `EncryptedSharedPreferences` | Deprecated; no further fixes | Keystore + DataStore |
+| A Keystore key per record or per user item | Android 17 per-app key cap: creation fails with `ERROR_TOO_MANY_KEYS` once reached | One master key; wrap per-record keys under it |
+| `setContentCaptureEnabled(false)` to hide a secret on screen | Ignored from target 37 | `FLAG_SECURE` on that window |
 
 ## Related skills
 
@@ -299,7 +320,10 @@ Manual checks on both platforms — each one a separate line in the report:
 - **kmp-koin-di** — platform bindings for the store.
 - **kmp-room-database** — user tables to wipe on logout.
 - **mobile-security-review** — the wider review: transport, logging, backups, exported components.
-- OWASP MASVS (MASVS-STORAGE-1 "The app securely stores sensitive data", MASVS-STORAGE-2 "The app prevents leakage of sensitive data"): <https://mas.owasp.org/MASVS/>
+- **kmp-dependency-security** — vetting crypto and storage libraries before adding them.
+- Google `restore-credentials` skill (silent sign-in after device restore): <https://github.com/android/skills/tree/main/identity/restore-credentials>
+- Android 17 per-app Keystore limit: <https://developer.android.com/about/versions/17/behavior-changes-all>
+- OWASP MASVS (MASVS-STORAGE-1 "The app securely stores sensitive data", MASVS-STORAGE-2 "The app prevents leakage of sensitive data"): <https://mas.owasp.org/MASVS/>; weaknesses MASWE-0001 (unencrypted private storage), MASWE-0003 (keys outside the platform keystore), MASWE-0006 (not excluded from backup): <https://mas.owasp.org/MASWE/>
 - Android Keystore: <https://developer.android.com/privacy-and-security/keystore>
 - Apple Keychain services: <https://developer.apple.com/documentation/security/keychain-services>
 - multiplatform-settings: <https://github.com/russhwolf/multiplatform-settings>

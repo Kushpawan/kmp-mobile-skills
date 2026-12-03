@@ -25,6 +25,14 @@ Two rules carry the skill. **The project's own written rules come first**, gener
 - When asked to review local, staged, unpushed or branch changes in a Kotlin Multiplatform, Android
   or iOS project.
 - After a large refactor, to check that callers, DI bindings and platform `actual`s still agree.
+- After a toolchain bump (Kotlin 2.5, AGP 9, Compose 1.13, Xcode 27 and the iOS 27 SDK), to find the
+  deprecated patterns the change kept or copied.
+
+Android Studio's **Change Review** (stable in Android Studio Rabbit 2) is the IDE counterpart: it
+reviews agent changes, pending commits or the Git log from the IDE or its Agent chat
+([announcement](https://developer.android.com/blog/posts/ai-agents-android-studio-integration)). It
+sees the project Android Studio opened. This skill adds the iOS side — Swift callers of the Kotlin
+framework, `iosMain` `actual`s, Xcode settings — and emits findings a script can merge.
 
 ## When not to use
 
@@ -48,7 +56,19 @@ Do this before reading the diff. The review enforces the project's law, not your
 3. **Stack.** Note the module layout (`:composeApp`, `:shared`, `:feature:*`), presentation pattern
    (MVVM, MVI, other), DI (Koin, Hilt, kotlin-inject, manual), networking, persistence, logging,
    test style and naming, and versions in `gradle/libs.versions.toml`.
-4. **Conflicts.** When a project rule contradicts a lens row, the project rule wins. Never apply an
+4. **Versions the lenses gate on.** Several rows apply only from a version on. Read them once:
+
+   ```bash
+   sed -n '/^\[versions\]/,/^\[/p' gradle/libs.versions.toml | grep -iE 'kotlin|agp|android|compose|koin|datetime'
+   grep -rnE 'androidTarget\(|com\.android\.(library|application)|kotlin\.multiplatform\.library|io\.insert-koin\.compiler' --include='*.kts' --include='*.toml' .
+   grep -rhoE '(SWIFT_VERSION|SWIFT_DEFAULT_ACTOR_ISOLATION|SWIFT_APPROACHABLE_CONCURRENCY|SWIFT_STRICT_CONCURRENCY) = [^;]+' \
+     --include=project.pbxproj --include='*.xcconfig' . | sort -u
+   ```
+
+   As of December 2026 the current stable line is Kotlin 2.5.0, AGP 9.x, Compose 1.13 (Jetpack and
+   Compose Multiplatform), Koin 4.2 with Compiler Plugin 1.2, and Swift 6.4 with Xcode 27. A
+   project on an older version gets the version-gated rows as migration notes, not findings.
+5. **Conflicts.** When a project rule contradicts a lens row, the project rule wins. Never apply an
    MVVM rule to MVI code, or a "no comments" rule from one module to another that documents freely.
 
 Done when you can name the rules files, the enforced linters, and the architecture of each changed
@@ -117,7 +137,8 @@ not manufacture findings from prose.
 |---|---|
 | `*.kt` (any source set), Compose UI | [references/lens-kotlin-compose.md](references/lens-kotlin-compose.md) |
 | `*.swift`, Xcode project files | [references/lens-swift-ios.md](references/lens-swift-ios.md), plus §7–§9 of the Kotlin lens (language-independent state and side-effect rows) |
-| `*.kts`, `*.toml`, `*.pro`, manifests, `Info.plist`, `Package.swift`, CI YAML, `*.sh` | [references/lens-build-ci.md](references/lens-build-ci.md) |
+| `*.kts`, `*.toml`, `*.pro`, manifests, `Package.swift`, CI YAML, `*.sh` | [references/lens-build-ci.md](references/lens-build-ci.md) |
+| `Info.plist`, `*.xcconfig` | The build lens, plus §8 of the Swift lens (scene manifest, `UIRequiresFullScreen`, `UIDesignRequiresCompatibility`) |
 | Every review | [references/findings-schema.md](references/findings-schema.md) |
 
 Apply every row whose condition holds, except rows a CI-enforced linter already covers. `Mech? yes`
@@ -154,6 +175,16 @@ Walk the dimensions in order and record each hit as a finding:
 
 Severity is never below the row's floor. A row's condition that does not hold means no finding.
 A concern no row covers is reported as `lens: "unlisted"`, Tier 2.
+
+When a finding depends on whether an API exists, is deprecated or changed in the project's version,
+look it up instead of recalling it: the Kotlin documentation MCP server
+(`https://mcp.kotlinlang.org/mcp`, tools `search_kotlinlang` and `get_kotlinlang_page`) for Kotlin,
+Compose Multiplatform and KMP Gradle APIs, if it is connected; otherwise the official release notes.
+A claim you could not check stays `PLAUSIBLE` and says so in `why`.
+
+A security finding met on the way (a token in a log, an exported component) carries `masvs`,
+`maswe` and `mastg` IDs as the findings schema describes; a full security pass is
+`mobile-security-review`.
 
 ### 5. Scale to the diff size
 
@@ -232,7 +263,7 @@ they differ.
 ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64      # the framework Swift consumes still links
 ./gradlew :composeApp:assembleDebug                        # Android app builds
 xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
-  -destination 'platform=iOS Simulator,name=iPhone 16' build   # Swift callers still compile
+  -destination 'generic/platform=iOS Simulator' build          # Swift callers still compile
 ./gradlew detekt lint                                      # only if the project configures them
 ```
 
@@ -251,15 +282,24 @@ fixes applied may report the whole section `NOT RUN — review only`.
 | Re-reporting what a linter already flags | Duplicate noise; the linter is cheaper and deterministic | Skip rows a CI-enforced check covers |
 | Commenting on commit messages, branch names or PR titles | Process metadata is not code | Out of scope at every severity |
 | Editing before the user chooses fixes | The user loses control of what changed | Report, ask, then edit |
+| Applying a version-gated row without reading versions | Flags `androidTarget()` or a value-based text field on a stack where it is still current | Step 0 item 4; older stacks get a migration note |
+| Citing security IDs from memory or from a MASTG v2.0.0 test page | MASWE 1.0.0 renumbered weaknesses; a wrong ID sends the reader to an unrelated weakness | Findings schema §Security IDs; omit the field when unsure |
+| Treating a deprecated Material 3 call as deprecated | Material 3 1.5.0 still keeps the value-based `TextField` overloads | Report it Low, as a migration proposal |
 
 ## Related skills
 
-- `mobile-security-review` — MASVS-mapped security pass over the same change.
+- `mobile-security-review` — security pass over the same change, keyed to MASVS 2.1, MASWE 1.0 and
+  MASTG v2 IDs.
 - `mobile-platform-parity` — Android vs iOS behaviour divergence.
 - `kmp-expect-actual`, `kmp-gradle-version-catalog`, `kmp-module-health` — when a finding needs a
   structural fix rather than a line change.
+- `kmp-koin-di`, `kmp-swiftui-interop`, `kmp-feature-module` — the current Koin Compiler Plugin,
+  Swift interop and Android-KMP plugin conventions the lens rows assume.
 - `agents/kotlin-reviewer.md`, `agents/swift-reviewer.md` — Claude Code subagents that run this
   review's lenses in parallel.
 - External: [chrisbanes/skills](https://github.com/chrisbanes/skills) (Compose state, effects and
   Kotlin concurrency), [android/skills](https://github.com/android/skills),
-  [twostraws/SwiftUI-Agent-Skill](https://github.com/twostraws/SwiftUI-Agent-Skill).
+  [Koin skills](https://github.com/InsertKoinIO/koin-skills) (`koin-diagnose` for `[KOIN-…]` errors),
+  [Kotlin agent skills](https://github.com/Kotlin/kotlin-agent-skills) (bundles the Kotlin docs MCP
+  server), [twostraws/SwiftUI-Agent-Skill](https://github.com/twostraws/SwiftUI-Agent-Skill),
+  [AvdLee/Swift-Concurrency-Agent-Skill](https://github.com/AvdLee/Swift-Concurrency-Agent-Skill).

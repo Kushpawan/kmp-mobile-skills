@@ -31,6 +31,8 @@ formatted with the platform's locale-aware formatters.
   `Localizable.xcstrings` + Android `res/`): follow that library; the platform-declaration,
   RTL and formatting sections still apply.
 - Strings inside a native SwiftUI UI → the iOS string catalog; see SwiftUI skills in Related.
+  Xcode 27's built-in localization skill (translation subagents, per Apple's "Extending and
+  customizing agents") is for those Swift-host strings only; `composeResources` stay with this skill.
 
 ## Step 0 — Read the project first
 
@@ -68,8 +70,12 @@ compose.resources {
 ```
 
 The `compose.components.resources` accessor of the Compose Gradle plugin is deprecated from Compose
-Multiplatform 1.10; use the catalog entry. With the Android KMP library plugin, also set
-`androidResources.enable = true` in `kotlin { androidLibrary { } }` (AGP 8.8+).
+Multiplatform 1.10; use the catalog entry. With the Android KMP library plugin
+(`com.android.kotlin.multiplatform.library`), JetBrains' resources setup asks for
+`androidResources.enable = true` in the Android target block (`kotlin { android { } }` from AGP 8.12,
+`androidLibrary { }` before; AGP 8.8+). Google documents that switch as turning on Android `res/`
+processing (`src/androidMain/res`), which this plugin leaves off by default. It does not make AGP read
+`composeResources`: locale config (step 7) and Android pseudo-locales still see only `res/`.
 
 Done when a build generates `Res` and `Res.string.<key>` resolves in the IDE.
 
@@ -199,7 +205,13 @@ python3 scripts/l10n_check.py pseudo shared/src/commonMain/composeResources --dr
 `check` reports keys missing from `values/` (error), placeholder mismatches and unsupported
 placeholders (error), plurals without `other` (error), missing translations and array-size
 mismatches (warning). `pseudo` writes `values-en-rXA/strings.xml` with accented, padded, bracketed
-text so truncation and hard-coded strings stand out. Locale-switching commands and test patterns:
+text so truncation and hard-coded strings stand out.
+
+Compose UI tests and screenshot tests that read resource text: Compose Multiplatform 1.13 adds the
+experimental `awaitPendingResourceStateLoads()` (`org.jetbrains.compose.resources`, opt in with
+`@OptIn(ExperimentalResourceApi::class)`). Resource loads are synchronous on Android and iOS, where it
+returns immediately; it matters when the same tests also run on a web target. Locale-switching
+commands and test patterns:
 [references/testing-localization.md](references/testing-localization.md).
 
 ## Quick reference
@@ -260,3 +272,5 @@ confirm the default strings appear.
   [twostraws/SwiftUI-Agent-Skill](https://github.com/twostraws/SwiftUI-Agent-Skill) — for a native
   SwiftUI UI with its own string catalog.
 - [Meet-Miyani/compose-skill](https://github.com/Meet-Miyani/compose-skill) — broader Compose/CMP skill set.
+- Xcode 27 built-in localization skill — for strings owned by the Swift host app
+  ([Apple: Extending and customizing agents](https://developer.apple.com/documentation/xcode/extending-and-customizing-agents)).

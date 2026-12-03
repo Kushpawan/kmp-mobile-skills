@@ -12,7 +12,6 @@ that and skip the type definitions here; the exception mapping and the cancellat
 4. [Operators](#4-operators)
 5. [Using kotlin.Result instead](#5-using-kotlinresult-instead)
 6. [Design rules](#6-design-rules)
-7. [Tests](#7-tests)
 
 ## 1. The types
 
@@ -129,6 +128,15 @@ match the DTO, wrapping kotlinx.serialization's `MissingFieldException` or
 `JsonDecodingException`. A spike of `DataError.Serialization` almost always means a DTO field that
 should be nullable.
 
+**Name the kotlinx.serialization version when triaging.** 1.12.0 wrapped exceptions thrown
+inside DTOs or custom serializers (an `IllegalArgumentException` from an `init { require(...) }`
+block, say) in `JsonDecodingException`, a `SerializationException`; 1.13.0 reverted that, so on
+1.13.0 and 1.11 and earlier the original exception surfaces and the mapping above reports it as
+`Unknown` unless Ktor wrapped it in `JsonConvertException`. `MissingFieldException` is a
+`SerializationException` on every version (1.12.0 adds the JSON path to its message). Keep
+validation out of DTOs — the mapper validates — and the flip does not matter. Log the exception
+class and JSON path, never the input: it can contain personal data.
+
 ## 4. Operators
 
 ```kotlin
@@ -199,61 +207,3 @@ viewModelScope.launch {
 - **Swift consumers.** Generic sealed interfaces lose their type parameter in the Objective-C header.
   If Swift consumes the result, check the generated header; SKIE's sealed-type bridging or a small
   non-generic result type per feature at the boundary keeps Swift `switch` statements exhaustive.
-
-## 7. Tests
-
-```kotlin
-// commonTest — core/network/SafeApiCallTest.kt
-private val testConfig = NetworkConfig(baseUrl = "https://api.example.com/v1/", isDebug = false, userAgent = "test")
-
-@OptIn(ExperimentalCoroutinesApi::class)   // runCurrent / advanceUntilIdle
-class SafeApiCallTest {
-
-    @Test
-    fun should_returnNotFound_when_serverReturns404() = runTest {
-        val client = createHttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }, testConfig, httpLogger = {})
-
-        val result = safeApiCall(StandardTestDispatcher(testScheduler)) { client.get("notes/n1").body<NoteDto>() }
-
-        assertEquals(ApiResult.Failure(DataError.NotFound), result)
-    }
-
-    @Test
-    fun should_returnNoConnection_when_engineThrowsIOException() = runTest {
-        val client = createHttpClient(MockEngine { throw IOException("offline") }, testConfig, httpLogger = {})
-
-        val result = safeApiCall(StandardTestDispatcher(testScheduler)) { client.get("notes").body<NotesPageDto>() }
-
-        assertEquals(ApiResult.Failure(DataError.NoConnection), result)
-    }
-
-    @Test
-    fun should_returnSerialization_when_bodyIsNotJson() = runTest {
-        val client = createHttpClient(
-            MockEngine { respond("<html>", headers = headersOf(HttpHeaders.ContentType, "application/json")) },
-            testConfig,
-            httpLogger = {},
-        )
-
-        val result = safeApiCall(StandardTestDispatcher(testScheduler)) { client.get("notes").body<NotesPageDto>() }
-
-        assertEquals(ApiResult.Failure(DataError.Serialization), result)
-    }
-
-    @Test
-    fun should_propagateCancellation_when_callerIsCancelled() = runTest {
-        var result: ApiResult<Unit>? = null
-        val job = launch { result = safeApiCall<Unit>(StandardTestDispatcher(testScheduler)) { awaitCancellation() } }
-        runCurrent()
-
-        job.cancel()
-        advanceUntilIdle()
-
-        assertTrue(job.isCancelled)
-        assertNull(result)
-    }
-}
-```
-
-`createHttpClient` and `NetworkConfig` are the project's client factory; build the test client
-through it so the test exercises production configuration.

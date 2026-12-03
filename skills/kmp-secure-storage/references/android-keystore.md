@@ -163,6 +163,9 @@ Why each choice:
 - **A dedicated DataStore file** keeps secrets out of the general settings file, so the backup rule can
   exclude exactly this file.
 - **`@Synchronized` key creation** prevents two threads generating two keys for one alias on first use.
+- **One alias for the whole store.** Android 17 limits how many Keystore keys an app may own (50,000
+  when targeting API 37, 200,000 otherwise); creating a key per value or per user would eventually
+  fail with `ERROR_TOO_MANY_KEYS`. A fixed alias keeps the count at one, and `clear()` deletes it.
 
 ## 3. Failure handling
 
@@ -172,6 +175,7 @@ Why each choice:
 | Decryption fails (bad tag, missing key, restored backup) | `null`, value deleted | Treat as signed out |
 | Key permanently invalidated (biometric-bound keys after enrolment change) | `null` from decrypt | Delete the key (`clear()`), require a full sign-in |
 | DataStore file corrupt | Replaced with empty preferences | Treat as signed out |
+| Key creation refused: per-app Keystore limit reached (Android 17) | `KeyStoreException` with numeric code `ERROR_TOO_MANY_KEYS` (target 37) or `ERROR_INCORRECT_USAGE`; may arrive wrapped — mapped to `SecureStoreException` when it is a `GeneralSecurityException` or `ProviderException` | Should not happen with one alias; find the code minting aliases and delete stale ones |
 | A second DataStore instance for the same file | `IllegalStateException: There are multiple DataStores active for the same file` | One top-level delegate |
 
 ## 4. Backup exclusion

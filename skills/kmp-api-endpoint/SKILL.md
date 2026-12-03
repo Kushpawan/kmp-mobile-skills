@@ -1,8 +1,8 @@
 ---
 name: kmp-api-endpoint
-description: Use when adding, wiring or fixing one REST endpoint in a Kotlin Multiplatform shared module — "add a GET/POST/PUT/DELETE call", "integrate this API", "call /orders from shared code" — covering the Ktor request, @Serializable DTOs, mapper, repository, use case, Koin wiring and MockEngine tests, or when a new endpoint crashes with MissingFieldException, returns 404 because of a wrong path, or works on Android but not iOS.
+description: Use when adding, wiring or fixing one REST endpoint in a Kotlin Multiplatform shared module — "add a GET/POST/PUT/DELETE call", "integrate this API", "call /orders from shared code", an OTP or token endpoint — covering the Ktor request, @Serializable DTOs, mapper, repository, use case, Koin wiring and MockEngine tests, or when a new endpoint fails with MissingFieldException or JsonDecodingException, returns 404 because of a wrong path, or works on Android but not iOS.
 license: Apache-2.0
-compatibility: Kotlin Multiplatform project (Android + iOS) with Ktor client 3.x and kotlinx.serialization. iOS test runs need macOS with Xcode.
+compatibility: Kotlin Multiplatform project (Android + iOS) with Ktor client 3.x (3.6 current) and kotlinx.serialization 1.7+ (1.13 current). iOS test runs need macOS with Xcode.
 metadata:
   category: data
   platforms: android, ios
@@ -54,6 +54,10 @@ The architecture behind each step — untrusted DTOs, one shared client, typed e
    grep -rnE "DispatcherProvider|MockEngine|class Fake" --include=*.kt . | head -20    # dispatchers, test helpers
    ```
 3. **Check whether files already exist.** If `OrdersApi` exists, add a method; don't create `OrdersApi2`.
+4. **Read the library versions** — they decide which pitfalls in **Version notes** apply:
+   ```bash
+   grep -nE "ktor|serialization|datetime|coroutines" gradle/libs.versions.toml
+   ```
 
 If the project has none of this, set up the data layer with **kmp-data-layer** first. The examples
 below use its defaults: `ApiResult` / `DataError`, `safeApiCall`, `DispatcherProvider`, Koin with
@@ -86,6 +90,14 @@ data class OrderItemDto(
 
 Every response field nullable, `= null`, explicit `@SerialName`. Enums arrive as `String?`.
 Request DTOs (for POST/PUT) may be non-null. Done when the DTO round-trips the sample JSON in a test.
+
+- **Timestamps and ids.** An ISO-8601 string can decode straight into `kotlin.time.Instant?` and a
+  UUID string into `kotlin.uuid.Uuid?` — both serializers are stable since kotlinx.serialization
+  1.12.0 — but one malformed value then fails the whole response. Unless the API guarantees the
+  format, keep `String?` and parse in the mapper. Epoch numbers stay `Long?` (as `placed_at` here).
+  Never add the deprecated `kotlinx.datetime.Instant`.
+- **No validation in DTOs** (`init { require(...) }`, custom serializers that throw): the exception
+  class it produces differs between kotlinx.serialization 1.12.x and 1.13.0. Validate in the mapper.
 
 ### 2. Domain model — `orders/domain/Order.kt`
 
@@ -238,6 +250,42 @@ Name tests `should_<expected>_when_<condition>` unless the project uses another 
 | Pre-signed upload URL (third-party host) | Absolute URL through a client **without** the bearer provider, or a bearer config whose `sendWithoutRequest` excludes that host |
 | Retry-safe create | If the backend supports it, send a client-generated idempotency key header so a retried POST does not create a duplicate |
 | Response wrapped in an envelope | `{"data": {...}}` → an `EnvelopeDto<T>(@SerialName("data") val data: T? = null)`; unwrap in the mapper |
+| Token endpoint needing its own `Authorization` (Basic client credentials) | Call it through the plain client. With `markAsRefreshTokenRequest()` on the authenticated client, Ktor before 3.6.0 strips that header (see **Version notes**) |
+| SMS OTP send / verify | The endpoints are ordinary POSTs; reading the code is platform UI. See **OTP endpoints and Android 17** |
+
+## OTP endpoints and Android 17
+
+Android 17 delays SMS one-time codes by three hours for apps that are not their intended reader:
+standard-format OTP SMS for most apps targeting API 37, and WebOTP- or SMS Retriever-format
+messages for every app that is not the verified recipient. During the delay the
+`SMS_RECEIVED_ACTION` broadcast is withheld and SMS provider queries are filtered. An app that
+reads the inbox (`READ_SMS` / `RECEIVE_SMS`) to auto-fill the code gets it three hours late.
+
+- **Android:** use the **SMS Retriever API** (the backend appends the app's hash to the message; no
+  SMS permission) or the **SMS User Consent API** (one-tap consent, no hash). Both are `androidMain`
+  code behind an interface the shared ViewModel calls — see **kmp-expect-actual**. The shared
+  send/verify endpoints do not change, except that SMS Retriever needs the backend to format the
+  message with the hash.
+- **iOS:** a native text field with `textContentType = .oneTimeCode` gets the system's AutoFill
+  suggestion; check that your Compose Multiplatform text field exposes it before relying on it.
+- **SMS-less verification on Android:** Google's
+  [phone-number-verification](https://github.com/android/skills/tree/main/identity/digital-credentials/phone-number-verification)
+  skill (Credential Manager with carrier TS.43 tokens) covers the client and the backend exchange.
+- Never send the OTP or phone number to logs; the verify request and response stay out of `BODY`
+  logging in every build.
+
+## Version notes
+
+Fixes that change what an endpoint needs (Ktor and kotlinx.serialization changelogs, December 2026).
+On an older version, apply the workaround; upgrade only when asked.
+
+| Library and issue | Fixed in | Symptom on older versions | If you stay on it |
+|---|---|---|---|
+| Ktor [KTOR-9827](https://youtrack.jetbrains.com/issue/KTOR-9827) | 3.6.0 | An `Authorization` header you set on a request marked `markAsRefreshTokenRequest()` is removed, so a token endpoint that requires it rejects the call | Call the token endpoint through the plain client, or make `sendWithoutRequest` return `false` for that path |
+| Ktor [KTOR-9834](https://youtrack.jetbrains.com/issue/KTOR-9834) | 3.6.0 | Creating an `HttpClient` on Android eagerly initialises SLF4J; a start-up ANR was reported | Do not build the client on the main thread during app start |
+| Ktor [KTOR-9891](https://youtrack.jetbrains.com/issue/KTOR-9891) | 3.6.0 | CIO on Kotlin/Native collapses above about 50 concurrent connections (reported on the CIO server) | Use the Darwin engine on iOS |
+| Ktor KTOR-9905 | 3.6.2 | Following a redirect can carry `Cookie` and other sensitive headers to another host | Disable redirects on credentialed clients if the API never redirects across hosts |
+| kotlinx.serialization 1.12.0 → 1.13.0 | 1.13.0 reverts | 1.12.x wraps non-serialization exceptions thrown while decoding (e.g. `IllegalArgumentException` from an `init` block) in `JsonDecodingException`, a `kotlinx.serialization.json.JsonException`; 1.13.0 and ≤1.11 let them through unwrapped. `MissingFieldException` is never wrapped (1.12 adds the JSON path to its message) | Name the version when triaging; catch `SerializationException` and Ktor's `ContentConvertException`, not a subclass |
 
 ## Quick reference — files for `GET orders/{orderId}`
 
@@ -288,6 +336,8 @@ grep -rn "HttpClient(" --include=*.kt shared/src/commonMain                     
 | Pass-through use case in a project without use cases | Extra layer, extra DI, no behaviour | Follow the project's layering |
 | Tests with their own `Json { }` or a hand-built client | Pass while production parsing fails | Build the test client with the production factory and `MockEngine` |
 | Only the happy path tested | 404, 401 and malformed bodies ship untested | The four repository error tests are mandatory |
+| Triaging a parse failure without the kotlinx.serialization version | 1.12.x and 1.13.0 surface different exception classes for the same bad payload | Read the catalog version first (**Version notes**) |
+| OTP auto-fill by reading the SMS inbox | Android 17 delays the message three hours; the user waits or gives up | SMS Retriever or SMS User Consent in `androidMain` |
 | Endpoint added but module not registered | `NoDefinitionFoundException` at runtime, only on the screen that needs it | Add the module to the app's list; run the DI verification test |
 
 ## Related skills
@@ -295,5 +345,10 @@ grep -rn "HttpClient(" --include=*.kt shared/src/commonMain                     
 - **kmp-data-layer** — the architecture these steps implement: client, DTO rules, `ApiResult`, offline-first.
 - **kmp-koin-di** — module registration and the DI verification test.
 - **kmp-room-database** — caching the response locally.
+- **kmp-expect-actual** — the Android SMS Retriever / User Consent behind a shared interface.
+- Android 17 SMS OTP changes: <https://developer.android.com/about/versions/17/behavior-changes-17>
+  and <https://developer.android.com/about/versions/17/behavior-changes-all>
+- Ktor changelog: <https://github.com/ktorio/ktor/blob/main/CHANGELOG.md>; kotlinx.serialization
+  changelog: <https://github.com/Kotlin/kotlinx.serialization/blob/master/CHANGELOG.md>
 - Ktor client testing: <https://ktor.io/docs/client-testing.html>
 - Ktor requests (parameters, bodies, forms): <https://ktor.io/docs/client-requests.html>

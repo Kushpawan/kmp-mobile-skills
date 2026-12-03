@@ -12,6 +12,8 @@ skill is a patch release, and renaming or removing a skill is a major release.
 - `kmp-toolchain-upgrade`: plans Kotlin, Compose Multiplatform, AGP, Gradle, JDK, KSP and Xcode
   upgrades in a safe order, with a dated compatibility matrix and a read-only
   `toolchain_report.py` that lists current pins and blockers.
+- `kmp-dependency-security`: Gradle dependency verification and locking, OSV-Scanner, CycloneDX and
+  SwiftPM SBOMs, Dependabot with dependency submission, and gitleaks for Kotlin Multiplatform apps.
 
 ### Changed
 
@@ -39,6 +41,27 @@ skill is a patch release, and renaming or removing a skill is a major release.
   JDK 17.
 - `kmp-xcframework-distribution`: SwiftPM import, Swift export packages and privacy manifests.
 - `mobile-release`: a dated `references/store-requirements.md` for Google Play and the App Store.
+- `mobile-security-review`: findings use MASVS 2.1, MASWE 1.0 and MASTG v2 IDs. Adds Android 16
+  and 17 checks and an AI-features section, splits the fix patterns into Android, iOS and shared
+  files, and moves dependency scanning to `kmp-dependency-security`.
+- `kmp-secure-storage`: one master key instead of a key per record, because Android 17 caps
+  Keystore keys per app.
+- `mobile-performance-fix`: Android Performance Analyzer, recomposition tracing, the wake-lock
+  vital, Kotlin/Native binary options and Instruments 26, with tooling split into Android and iOS
+  references.
+- `kmp-crash-triage`: Android 17 memory-limiter kills, target-37 crash signatures and the iOS 27
+  launch failure without UIScene.
+- Compose skills: Navigation 3 for new graphs, `TextFieldState` text fields, iOS Dynamic Type,
+  edge-to-edge and resizable iPhone windows.
+- `kmp-data-layer` and `kmp-api-endpoint`: Ktor 3.6, kotlinx.serialization 1.13 and coroutines 1.11
+  notes, Room 3 as the offline cache, and Android 17 SMS one-time-code delays.
+- `kmp-expect-actual`, `mobile-platform-parity`, `kmp-module-health`: SwiftPM import, context
+  parameters, iOS 27 parity rows, and an AGP 10 and Kotlin 2.5 readiness scan (`module_scan.py`).
+- `kmp-code-review`, `kotlin-reviewer`, `swift-reviewer`: flags for legacy Android targets, Koin
+  `verify()` beside the compiler plugin, Material 2, screen-based iOS layout and missing UIScene;
+  MASWE and MASTG fields in findings.
+- Descriptions of skills next to an official Google skill now say which one to use for
+  Android-only work.
 
 ## [0.1.0] - 2026-10-22
 

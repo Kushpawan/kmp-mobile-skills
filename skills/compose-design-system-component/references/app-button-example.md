@@ -226,10 +226,16 @@ entry in the same order/grouping as its neighbours.
 ## 5. Common UI tests
 
 Dependency: `org.jetbrains.compose.ui:ui-test` in `commonTest` (catalog entry with the Compose
-Multiplatform version). Recent releases expose `runComposeUiTest` from
-`androidx.compose.ui.test.v2`; older ones from `androidx.compose.ui.test`. Use the import your
-version offers. Running on Android needs the instrumented-test setup from the JetBrains testing
-guide (device test source set, `AndroidJUnitRunner`, `ui-test-manifest`).
+Multiplatform version). From Compose Multiplatform 1.11 use the v2 entry point,
+`androidx.compose.ui.test.v2.runComposeUiTest`; the `androidx.compose.ui.test` one is deprecated. v2
+uses a `StandardTestDispatcher`, so coroutine-driven results need `waitForIdle()` before asserting.
+Below 1.11 only the old import exists. Running on Android needs the instrumented-test setup from the
+JetBrains testing guide (device test source set, `AndroidJUnitRunner`, `ui-test-manifest`).
+
+```kotlin
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.v2.runComposeUiTest   // Compose Multiplatform 1.11+
+```
 
 ```kotlin
 @OptIn(ExperimentalTestApi::class)
@@ -276,7 +282,8 @@ class AppButtonTest {
 - [ ] Every variant × size × state appears in the preview, in light and dark.
 - [ ] Loading: width stable, clicks ignored, state announced.
 - [ ] Disabled: disabled colours, not clickable, announced as disabled.
-- [ ] Touch target ≥ 48 dp; text not clipped at large font scale (check with the system font size at maximum).
+- [ ] Touch target ≥ 48 dp; text not clipped at large font scale (Android font size at maximum; on Compose
+      Multiplatform 1.13+ also the largest iOS Dynamic Type size).
 - [ ] `modifier` applied to the clickable root; no `testTag` parameter unless an inner element needs one.
 - [ ] Only `commonMain` APIs; compiles for iOS.
 - [ ] Gallery entry added, or the missing gallery reported.

@@ -1,6 +1,6 @@
 ---
 name: mobile-platform-parity
-description: Use when a change touches only one platform of a Kotlin Multiplatform app — androidMain, iosMain, Swift or SwiftUI, an Android or iOS host app — or when Android and iOS behave differently - a bug fixed on one side only, different validation, error, empty or loading states, copy, permission prompts, background or offline behaviour, analytics events, deep links, date, number or time-zone formatting, accessibility ids, feature flags, or two expect/actual implementations that disagree.
+description: Use when a change touches only one platform of a Kotlin Multiplatform app — androidMain, iosMain, Swift or SwiftUI, an Android or iOS host app — or when Android and iOS behave differently - a bug fixed on one side only, different validation, error, empty or loading states, copy, permission prompts, background or offline behaviour, analytics events, deep links, date, number or time-zone formatting, accessibility ids, feature flags, two expect/actual implementations that disagree, or Android 17 / iOS 27 readiness - resizable windows, Liquid Glass, predictive back vs edge swipe, SMS OTP, UIScene.
 license: Apache-2.0
 compatibility: Kotlin Multiplatform project with Android and iOS targets, with shared UI (Compose Multiplatform) or native UI over shared logic. Reads both platforms' sources; builds for iOS need macOS with Xcode.
 metadata:
@@ -50,6 +50,18 @@ Map how this project splits work between platforms before comparing anything:
 4. **Documented divergences.** The project's rules files (`AGENTS.md`, `CLAUDE.md`,
    `CONTRIBUTING.md`, `.cursor/rules/*`, `.github/copilot-instructions.md`), ADRs, or a parity log.
    A divergence recorded there is not a finding.
+5. **Platform targets and host shape.** Android `targetSdk`; the iOS SDK the app builds with (Xcode
+   version); whether the iOS host uses the UIScene lifecycle (a SwiftUI `@main` App, or a
+   `UIApplicationSceneManifest` in `Info.plist` with a scene delegate); and any opt-outs that hide a
+   platform default (`UIDesignRequiresCompatibility`, `UIRequiresFullScreen`,
+   `android:screenOrientation`, `android:resizeableActivity`, `android:enableOnBackInvokedCallback`).
+
+```bash
+grep -rnE 'targetSdk|compileSdk' --include='*.gradle.kts' --include='*.toml' . | grep -v /build/
+grep -rnE 'UIApplicationSceneManifest|UIDesignRequiresCompatibility|UIRequiresFullScreen' --include='Info.plist' .
+grep -rnE 'UISceneDelegate|UIWindowSceneDelegate|@main' --include='*.swift' . | head
+grep -rnE 'screenOrientation|resizeableActivity|enableOnBackInvokedCallback' --include='AndroidManifest.xml' .
+```
 
 Done when you can say, for the feature in question, which parts are shared and which are written
 per platform.
@@ -98,7 +110,8 @@ or the other platform is missing it (a finding).
 ### 3. Compare along the dimensions
 
 Read both sides in full, then walk the rows in
-[references/parity-dimensions.md](references/parity-dimensions.md) that apply. For each row, write
+[references/parity-dimensions.md](references/parity-dimensions.md) that apply. If the app targets
+Android API 36 or 37, or builds with the iOS 27 SDK, also walk its section 10. For each row, write
 down the behaviour on each side with `file:line` evidence. "Probably the same" is not evidence.
 
 ### 4. Ask whether the rule belongs in shared code
@@ -118,7 +131,7 @@ A divergence is acceptable only when it is written down:
   follow-up issue named in the pull request.
 
 ```kotlin
-// Platform difference (intentional): iOS cannot show the system prompt again after a denial,
+// Platform difference (intentional): iOS cannot show the permission dialog again after a denial,
 // so iOS opens Settings here. Android re-requests. Same outcome: an explanation, then a path to grant.
 ```
 
@@ -176,6 +189,11 @@ and the expected behaviour. Never "fix" a documented, OS-forced difference.
 | Deep links | Paths, parameter validation, signed-out and cold-start handling |
 | Formatting | Time zone, 12/24 h, separators, currency, DST arithmetic |
 | Feature flags | Key, default on fetch failure, evaluation time |
+| Window size (Android 17, iOS 27) | Layout adapts to the window on one side; orientation lock, `UIScreen` or idiom checks on the other |
+| System chrome (Liquid Glass) | Native SwiftUI/UIKit bars restyled, Compose content not; `UIDesignRequiresCompatibility` ignored when building for iOS 27 |
+| Back gesture | Save or confirm on predictive back but not on the iOS edge swipe, or the reverse |
+| SMS one-time codes | iOS autofills; Android reads the SMS another way and waits three hours on Android 17 |
+| App lifecycle host | Foreground work in `AppDelegate` callbacks a scene-based iOS app no longer calls |
 
 ## Verify
 
@@ -206,6 +224,16 @@ shared view models, those two checks are `NOT RUN — shared by construction`; s
 that cannot be read from source (timing, permissions), run the same scenario on an emulator and a
 simulator and record both outcomes.
 
+Platform-release checks (Android 17, iOS 27). Every hit is a candidate for the section 10 rows in
+the dimensions reference, not a finding by itself:
+
+```bash
+grep -rnE 'UIScreen\.(main|mainScreen)|userInterfaceIdiom' --include='*.kt' --include='*.swift' . | grep -v /build/
+grep -rnE 'onBackPressed|KEYCODE_BACK|BackHandler|NavigationBackHandler' --include='*.kt' . | grep -v /build/
+grep -rnE 'oneTimeCode|SmsRetriever|SmsCodeRetriever|READ_SMS|RECEIVE_SMS' --include='*.kt' --include='*.swift' --include='AndroidManifest.xml' . | grep -v /build/
+grep -rnE 'func application(DidBecomeActive|WillEnterForeground|DidEnterBackground)' --include='*.swift' .
+```
+
 ## Common mistakes
 
 | Mistake | Why it bites | Fix |
@@ -217,6 +245,8 @@ simulator and record both outcomes.
 | Skipping review because the diff is one-platform | That is exactly when divergence is introduced | Always find and read the counterpart |
 | Trusting string-file parity when copy is built in code | Hardcoded or concatenated strings bypass the key comparison | Grep the screens for literals too |
 | Comparing in the simulator only | Permissions, background limits and time zones behave differently on devices | Run timing and permission scenarios on real devices when they matter |
+| Testing iOS layout only at full iPhone size | iOS 27 resizes iPhone apps on iPad and in iPhone Mirroring; Android 17 ignores orientation locks on large screens | Resize both: a resizable simulator or iPad, and a large-screen or foldable emulator |
+| Relying on `UIDesignRequiresCompatibility` to keep iOS looking like Android | The system ignores the key when the app builds for iOS 27 or later | Decide per component which side owns the look, and document it |
 
 ## Related skills
 
@@ -225,5 +255,11 @@ simulator and record both outcomes.
 - `kmp-expect-actual` — restructuring an `expect`/`actual` pair so behaviour is defined once.
 - `compose-multiplatform-localization` — moving strings into shared resources.
 - `compose-multiplatform-navigation` — shared routes and deep links.
-- External: [android/skills](https://github.com/android/skills),
-  [twostraws/SwiftUI-Agent-Skill](https://github.com/twostraws/SwiftUI-Agent-Skill).
+- `kmp-expect-actual` — replacing `UIScreen.mainScreen` and idiom checks in an iOS `actual`.
+- External: [android/skills](https://github.com/android/skills), in particular
+  [`ios-to-android`](https://github.com/android/skills/tree/main/migration/ios-to-android) (iOS-to-Android
+  API mappings, useful for naming a counterpart) and
+  [`navigation-event`](https://github.com/android/skills/tree/main/navigation/navigation-event)
+  (predictive back); [twostraws/SwiftUI-Agent-Skill](https://github.com/twostraws/SwiftUI-Agent-Skill).
+- Apple: Xcode 27 ships an app-modernization agent skill for resizable apps, exportable for other
+  agents with `xcrun agent skills export` (WWDC26 session 278). Check its exact name in the export.

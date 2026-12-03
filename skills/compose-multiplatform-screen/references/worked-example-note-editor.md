@@ -287,6 +287,15 @@ fun NoteEditorView(
 `LoadError` is a small private composable (message + retry button tagged
 `NoteEditorTestTags.RETRY_BUTTON`). The dialog is driven by state, so it survives rotation.
 
+The text fields use the Material 3 `value`/`onValueChange` overloads, which Material3 1.5.0 (Compose
+Multiplatform 1.13) does not deprecate. Foundation's value-based `BasicTextField` and
+`VisualTransformation` are deprecated in Compose 1.13; if the project's text inputs are built on
+`BasicTextField` or already use `TextFieldState`, follow the state-based shape from step 3 of the skill.
+
+`Scaffold`'s `innerPadding` carries the system-bar and display-cutout insets: keep applying it, because
+Android 16 (`targetSdk` 36) no longer lets the app opt out of edge-to-edge, and the same insets cover
+the iOS safe area.
+
 ## 6. TestTags
 
 ```kotlin

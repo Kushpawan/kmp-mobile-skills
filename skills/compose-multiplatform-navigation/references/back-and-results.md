@@ -10,9 +10,14 @@ Contents
 
 ## 1. What already works
 
-`NavHost` translates each platform's back input into popping the back stack: Android system back
-(button or predictive gesture), the iOS edge swipe, and Esc on desktop. Write a handler only to
-**change** that behaviour, such as confirming before discarding unsaved changes.
+`NavHost` (and Navigation 3's `NavDisplay`, through its `onBack`) translates each platform's back
+input into popping the back stack: Android system back (button or predictive gesture), the iOS edge
+swipe, and Esc on desktop. Write a handler only to **change** that behaviour, such as confirming
+before discarding unsaved changes.
+
+On Android 16 with `targetSdk` 36 or higher, `Activity.onBackPressed()` is not called and
+`KEYCODE_BACK` is not dispatched, so a guard written in the host activity stops working. Put it in
+shared code with the handler below.
 
 ## 2. Intercept back — Compose Multiplatform 1.10+
 
