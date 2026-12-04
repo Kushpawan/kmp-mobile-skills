@@ -98,6 +98,9 @@ Done when you can state the bug in one sentence and list steps someone else coul
   out) rather than guessing.
 - For a regression with a known good version, `git bisect` between the two tags is often faster
   than reading code.
+- A bug that only shows through the UI (a tap sequence, navigation, a relaunch): write the steps as
+  an executable Maestro flow with `kmp-maestro-e2e`. The same flow replays the repro on both
+  platforms now and proves the fix in step 7. Follow the project's existing E2E tool if it has one.
 
 Done when the bug reproduces reliably, or you have a written list of what you tried and the user
 agrees how to proceed.
@@ -154,7 +157,9 @@ Pick the lowest layer that shows the bug:
 | `androidMain` actual | `androidUnitTest` / `androidHostTest`, or instrumented test if it needs a device | `testDebugUnitTest` / `testAndroidHostTest` |
 | `iosMain` actual | `iosTest` | `iosSimulatorArm64Test` |
 | Swift / SwiftUI code | the Xcode test target (XCTest / Swift Testing) | `xcodebuild test` |
-| Pure rendering | a UI test if the project has them; otherwise document the manual check | — |
+| UI behaviour on one screen (wrong text shown, a button that does nothing, a missing state) | a Compose UI test (`compose-multiplatform-ui-testing`) or the project's existing UI tests | the project's UI test task |
+| A flow across screens, app restarts or system UI | the Maestro flow from step 2 (`kmp-maestro-e2e`) | `maestro test <flow>.yaml` on each platform |
+| Pure rendering | a screenshot test if the project has them (`kmp-screenshot-testing`); otherwise document the manual check | — |
 
 Use the project's fakes and naming. A test in the example domain, for a mapper that drops a note's
 title when the API sends `null` for an optional field:
@@ -208,6 +213,7 @@ one consumer against the local copy.
 **Fix** <what changed and why at this layer>
 **Evidence**
 - Failing test before / passing after: `NoteMapperTest.should_keepTitle_when_bodyIsNull`
+- Repro flow (if one was written): `maestro/notes-title-missing.yaml` — FAIL before · PASS after
 - Android unit tests: PASS · iOS simulator tests: PASS · Android build: PASS · iOS build: NOT RUN (no macOS)
 - Manual repro on Pixel 8 / Android 15: fixed · iPhone 16 simulator / iOS 18: fixed
 **Risk** <who else calls the changed code; platforms affected; what was not verified>
@@ -243,6 +249,7 @@ check as passed that you did not run. Replace module and task names with the one
 ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64   # iOS framework links (macOS only)
 xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
   -destination 'platform=iOS Simulator,name=<an installed simulator>' build   # iOS app builds
+maestro test maestro/notes-title-missing.yaml       # repro flow, if one was written: run once per platform
 ```
 
 List installed simulators with `xcrun simctl list devices available`. Manual reproduction on each
@@ -259,6 +266,7 @@ platform is its own check: report it as PASS / FAIL / NOT RUN like the commands.
 | Catching `Exception` in a coroutine | Also catches `CancellationException` and breaks cancellation | Catch specific types, or rethrow `CancellationException` |
 | Changing a constructor without its DI binding | Runtime crash when the graph resolves | Update the module definition and run the app |
 | Widening the fix into a refactor | Larger blast radius, harder review, hidden regressions | Minimal fix now; list refactors as follow-ups |
+| Leaving a UI-only repro as prose steps | Nobody can replay it; the fix is never proven through the UI | Maestro flow or UI test that fails before the fix |
 | Claiming iOS is fine without running it | Kotlin/Native and Swift bridging differ from the JVM | Run `iosSimulatorArm64Test` and build the app, or report NOT RUN |
 
 ## Related skills
@@ -269,6 +277,9 @@ platform is its own check: report it as PASS / FAIL / NOT RUN like the commands.
 - `kmp-build-failure-triage` — compile, link and Gradle errors.
 - `mobile-platform-parity` — the same code behaving differently on Android and iOS.
 - `kmp-code-review` — review the fix before raising the PR.
+- `kmp-maestro-e2e` — executable repro flows and end-to-end regression checks.
+- `compose-multiplatform-ui-testing` — UI-level regression tests for Compose Multiplatform screens.
+- `kmp-screenshot-testing` — regression tests for rendering bugs.
 - [android/skills](https://github.com/android/skills) — `testing/testing-setup` for Android test infrastructure.
 - [CharlesWiltgen/Axiom](https://github.com/CharlesWiltgen/Axiom) — iOS-side test-failure and crash analysis.
 - [Dimillian/Skills](https://github.com/Dimillian/Skills) — `ios-debugger-agent` (drives the iOS

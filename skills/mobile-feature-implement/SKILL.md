@@ -15,6 +15,10 @@ before starting the next. The plan file is the contract and the progress log: ac
 status and every deviation are written back into it, so the next session — or the reviewer — can
 see exactly what was built and what was verified.
 
+The gates make checks executable that developers already do by hand: in JetBrains' State of Kotlin
+and AI Survey 2026, 88% of Kotlin developers review AI-generated code manually, 75% run it and 66%
+run or write tests ([State of Kotlin 2026](https://kotlinlang.org/state-of-kotlin-2026/)).
+
 ## When to use
 
 - A plan file exists (usually `docs/plans/<feature>.md`) and the user has approved it.
@@ -90,8 +94,23 @@ For each phase, in the plan's order:
 ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 # macOS only, whenever a public type or export changed
 ```
 
-**d. Self-correct, at most 3 attempts per phase.** On failure: read the first real error (not the
-last line), form one hypothesis, make one targeted fix, re-run the same commands. Count attempts.
+**c2. UI and E2E gates, for ACs that describe UI behaviour.** Use the plan's test-plan rows; when
+an AC says what the user sees or does on a screen, its phase is not done until the matching gate
+passes:
+
+| AC describes | Gate | Skill |
+|---|---|---|
+| Behaviour on one screen (state shown, tap result, validation message) | Compose UI test, or the project's existing UI tests | `compose-multiplatform-ui-testing` |
+| A flow across screens, a relaunch, deep link or system dialog | Maestro flow on Android and iOS | `kmp-maestro-e2e` |
+| Visual match with the design (spacing, tokens, light and dark) | Screenshot test, if the project has them or the plan adds them | `kmp-screenshot-testing` |
+
+Follow the project's existing UI test and E2E tools. If it has none and the plan did not schedule
+adding one, ask before adding a harness, and record the answer as a deviation. A missing device or
+simulator makes the gate NOT RUN (reason), not PASS; the AC can then be `Implemented` but not
+`Verified`.
+
+**d. Self-correct, at most 3 attempts per phase.** On failure (a c2 gate counts): read the first
+real error (not the last line), form one hypothesis, make one targeted fix, re-run the same commands. Count attempts.
 Do not weaken or delete a test to make it pass, and do not add `@Ignore` or exclude tasks
 (`-x <task>`) to get a green run.
 
@@ -166,6 +185,7 @@ Report: phases done, AC table, deviations, build-check results, review outcome, 
 | Figma value has no token | Log a deviation; add the token through the design system, never inline |
 | AC code done and tests pass | `Implemented` + evidence |
 | AC checked end to end on the platform | `Verified` + evidence |
+| AC describes UI behaviour or a user flow | UI test / Maestro flow / screenshot test gate before `Implemented` (step 2c2) |
 | All phases done | Full validation → `kmp-build-check` → `kmp-code-review` → fill Review |
 | Ready to ship | Ask before push / PR |
 
@@ -179,6 +199,7 @@ host for iOS tasks"). Never report a check as passed that you did not run in thi
 ./gradlew :androidApp:assembleDebug
 ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64          # macOS
 grep -nE 'Not started|In progress' docs/plans/notes-search.md  # expect no output when finished
+maestro test maestro/notes-search.yaml                         # E2E gate, if the plan has one: once per platform
 grep -nE '^(Date|Build check|Code review|Verdict): \{' docs/plans/notes-search.md   # expect no output: Review filled
 git status --short                                             # nothing unexpected left uncommitted
 ```
@@ -193,6 +214,7 @@ Plus the full `kmp-build-check` report and the `kmp-code-review` findings list.
 | Only Android tasks run | iOS compile, link or `actual` errors surface after merge | Run the iOS test and framework link tasks on macOS, or report NOT RUN |
 | Unlimited retry loop | Burns time, drifts into rewriting unrelated code | 3 attempts per phase, then stop and report |
 | "Fixing" a failure by skipping or weakening a test | The AC is no longer proven | Fix the code; if the test is wrong, say so and log a deviation |
+| UI ACs closed by unit tests alone | ViewModel tests pass while the screen never shows the state | Add the UI, E2E or screenshot gate the AC calls for |
 | Marking an AC `Verified` from a compile | Status lies to the reviewer | `Implemented` for code + tests; `Verified` only after an end-to-end check |
 | Silent deviations | The reviewer compares code to a plan that no longer describes it | One line per deviation in the plan |
 | Branch tracking `origin/main` | A plain push from an IDE or git client lands commits on `main` | `git switch --no-track -c …`; set the upstream on first push |
@@ -207,5 +229,7 @@ Plus the full `kmp-build-check` report and the `kmp-code-review` findings list.
 - `kmp-code-review` — the review pass before opening a PR.
 - `kmp-build-failure-triage`, `kmp-flaky-test-triage` — when the self-correct limit is reached.
 - `figma-to-mobile-ui` — frame translation during UI phases.
+- `compose-multiplatform-ui-testing`, `kmp-maestro-e2e`, `kmp-screenshot-testing` — the UI, E2E and
+  screenshot gates for UI acceptance criteria.
 - `kmp-feature-module`, `compose-multiplatform-screen`, `kmp-data-layer`, `kmp-koin-di`, `kmp-expect-actual`, `kmp-testing-patterns` — per-layer patterns.
 - External: [Conventional Commits](https://www.conventionalcommits.org/).

@@ -127,6 +127,11 @@ composable. Matching layer names to components is a hint, not proof — compare 
 Run the UI, capture it at the frame's size, compare side by side with `get_screenshot`, fix, repeat.
 Checklist and commands: [references/visual-verification.md](references/visual-verification.md).
 
+Optional faster loops while iterating, if already installed: `android preview render` (Android CLI)
+renders `@Preview` functions to PNG without a device, the experimental Compose Hot Reload MCP server
+drives a desktop target, and Xcode 27 Previews has a resize mode. Each has caveats (same reference,
+section 6); the final comparison still runs on a phone or simulator.
+
 ### 8. Report
 
 List: files created/changed; the token map; components reused vs created; design deviations (raw
@@ -184,12 +189,16 @@ NOT RUN for a platform you could not launch.
 | Designing only the happy state | Empty, loading, error, disabled missing in code | Ask for or infer each state; list assumptions |
 | Literal strings from the mock | Not translatable | String resources |
 | No screenshot comparison | Spacing/typography drift ships | Compare, fix, re-compare |
+| Reporting a preview render or desktop run as the phone check | A preview or desktop window is not the running app on a phone (insets, system fonts, real data) | Use them to iterate; report the phone check separately |
 
 ## Related skills
 
 - `compose-design-system-component` — add a missing component or token.
 - `compose-multiplatform-screen` — wire the view to a ViewModel, effects and tests.
 - `compose-multiplatform-localization` — move design copy into string resources.
+- `kmp-screenshot-testing` — keep the finished screen under screenshot tests.
+- [android/skills `android-cli`](https://github.com/android/skills/tree/main/devtools/android-cli) —
+  installing and using the `android` CLI, including `android preview`.
 - [figma/mcp-server-guide](https://github.com/figma/mcp-server-guide) — Figma's MCP guide and
   official skills (`skills/figma-design-to-code`, `skills/figma-swiftui`, `skills/figma-code-connect`).
 - [AvdLee/SwiftUI-Agent-Skill](https://github.com/AvdLee/SwiftUI-Agent-Skill) and

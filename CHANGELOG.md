@@ -14,6 +14,14 @@ skill is a patch release, and renaming or removing a skill is a major release.
   `toolchain_report.py` that lists current pins and blockers.
 - `kmp-dependency-security`: Gradle dependency verification and locking, OSV-Scanner, CycloneDX and
   SwiftPM SBOMs, Dependabot with dependency submission, and gitleaks for Kotlin Multiplatform apps.
+- `compose-multiplatform-ui-testing`: Compose Multiplatform UI tests from `commonTest` with the v2
+  `runComposeUiTest`, run on the iOS simulator and as Android device tests.
+- `kmp-screenshot-testing`: Roborazzi screenshot tests for Android and iOS, golden management and
+  CI, with Compose Preview Screenshot Testing, Paparazzi and swift-snapshot-testing as alternatives.
+- `kmp-maestro-e2e`: one Maestro flow for Android and iOS through shared `testTag` ids, the Maestro
+  MCP server, and CI jobs.
+- `samples/notes`: a small Kotlin 2.5 / Compose Multiplatform 1.13 / AGP 9.4 notes app (Room 3,
+  Navigation 3, Koin) with unit, UI, screenshot and Maestro tests, used to check the skills.
 
 ### Changed
 
@@ -62,6 +70,14 @@ skill is a patch release, and renaming or removing a skill is a major release.
   MASWE and MASTG fields in findings.
 - Descriptions of skills next to an official Google skill now say which one to use for
   Android-only work.
+- `mobile-accessibility-test-ids`: the `testTag` contract per tool (`testTagsAsResourceId` on
+  Android, `accessibilityIdentifier` on iOS), checking ids with inspectors, iOS accessibility audits
+  and an Accessibility Nutrition Labels checklist. Replaces the planned Appium locator skill.
+- `kmp-testing-patterns`, `kmp-flaky-test-triage`, `kmp-test-coverage-backfill`: hand UI tests to
+  the new testing skills, Mokkery matched to the Kotlin version, Swift Testing interop, and new
+  flake classes for v2 UI tests, Maestro waits and screenshot noise.
+- `figma-to-mobile-ui`, `kmp-dev-machine-cleanup`, `mobile-bug-fix`, `mobile-feature-implement`,
+  `mobile-feature-plan`: small updates for the testing pack, Android CLI and iOS 27.
 
 ## [0.1.0] - 2026-10-22
 

@@ -191,4 +191,12 @@ from the app's SwiftUI design system; never inline raw colours, fonts or spacing
   `Modifier.fillMaxSize()`. Below iOS 16 use `PreferredSizeReportingStrategy.IntrinsicContentSize`
   in `ComposeUIView(configure = { … })`.
 - **Crash at launch with Compose Multiplatform.** `CADisableMinimumFrameDurationOnPhone` is missing
-  from `Info.plist`; Compose requires it.
+  from `Info.plist`; Compose requires it. The check runs on a background queue soon after the first
+  `ComposeUIViewController` appears, so the SIGABRT can come a few seconds after launch, with
+  `kfun:androidx.compose.ui.uikit.PlistSanityCheck` in the stack. A build setting
+  `INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone = YES` does **not** add it: Xcode's generated
+  Info.plist ignores unknown `INFOPLIST_KEY_` names. Put the key in an `Info.plist` file and point
+  `INFOPLIST_FILE` at it (Xcode merges it with the generated keys), then confirm with
+  `/usr/libexec/PlistBuddy -c 'Print CADisableMinimumFrameDurationOnPhone' <App>.app/Info.plist`.
+  `ComposeUIViewController(configure = { enforceStrictPlistSanityCheck = false })` only silences the
+  check.

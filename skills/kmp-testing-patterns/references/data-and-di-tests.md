@@ -1,11 +1,13 @@
-# Data-layer, DI and UI tests in KMP
+# Data-layer and DI tests in KMP
 
 - [Ktor client with MockEngine](#ktor-client-with-mockengine)
 - [Repository with a fake API and an in-memory store](#repository-with-a-fake-api-and-an-in-memory-store)
 - [Koin: wiring tests and overrides](#koin-wiring-tests-and-overrides)
 - [Mokkery, when the project uses mocks](#mokkery-when-the-project-uses-mocks)
-- [Compose Multiplatform UI tests](#compose-multiplatform-ui-tests)
 - [Dependencies](#dependencies)
+
+Compose UI tests (`runComposeUiTest`) are not covered here: the `compose-multiplatform-ui-testing`
+skill owns them.
 
 ## Ktor client with MockEngine
 
@@ -128,14 +130,28 @@ class AppModuleTest : KoinTest {
   test.
 - `KoinTest` uses the global context. Always `stopKoin()` in `@AfterTest`, or one test leaks
   definitions into the next.
-- Koin's module `verify()` API inspects constructors by reflection. Keep it in a JVM test set
-  (`androidHostTest`, `androidUnitTest`, `jvmTest`), not in `commonTest`.
+- **Graph checks depend on the Koin Compiler Plugin.** Look for the
+  `io.insert-koin.compiler.plugin` plugin in the build files.
+  - Plugin applied (Koin 4.2.2+ with Compiler Plugin 1.2.3+, as of December 2026): the build itself
+    checks the graph and fails with codes such as `[KOIN-D001]`. Do not add `verify()` or
+    `checkModules()` tests. Test code is compile-checked too, so a `get<T>()` for a value only
+    `declare`d at run time can fail the build.
+  - No plugin: a `verify()` test is the graph check. It inspects constructors by reflection, so keep
+    it in a JVM test set (`androidHostTest`, `androidUnitTest`, `jvmTest`), not in `commonTest`.
+  - The `kmp-koin-di` skill owns the details: the cases the plugin cannot check, and `[KOIN-…]`
+    error codes.
 
 ## Mokkery, when the project uses mocks
 
 Hand-written fakes are the default: they run on every target with no plugin. When a team wants mocks
 in `commonTest`, [Mokkery](https://mokkery.dev) is a Kotlin compiler plugin that works on JVM,
-Android and all Kotlin/Native targets.
+Android, all three tiers of Kotlin/Native targets, JS and Wasm.
+
+**Match the Mokkery version to the Kotlin version.** Mokkery 3.x is not tied to one Kotlin release,
+but compiler API changes break it. From the compatibility table on mokkery.dev (December 2026):
+3.5.0 – 3.6.0 support Kotlin 2.4.0 – 2.4.21, and 3.7.0 supports Kotlin 2.5.0. Read the project's
+Kotlin version in `gradle/libs.versions.toml`, then check the
+[setup page](https://mokkery.dev/docs/Setup) before you pick or bump a version.
 
 ```kotlin
 // plugins { alias(libs.plugins.mokkery) }      plugin id "dev.mokkery"
@@ -151,36 +167,6 @@ constructor. Final classes need the all-open plugin. It cannot mock objects, sea
 functions, or final classes from compiled libraries. MockK and Mockito run only on the JVM. Adding
 them to `commonTest` breaks iOS test compilation.
 
-## Compose Multiplatform UI tests
-
-Unit-test the state holder first. Write Compose UI tests only for real UI behaviour: what renders for
-a given state, and which action a click sends.
-
-```kotlin
-@OptIn(ExperimentalTestApi::class)
-class NotesListUiTest {
-    @Test
-    fun should_sendOpen_when_rowClicked() = runComposeUiTest {
-        val actions = mutableListOf<NotesAction>()
-        setContent {
-            NotesList(state = NotesUiState(notes = listOf(note("7"))), onAction = { actions += it })
-        }
-
-        onNodeWithTag(NotesTestTags.row("7")).performClick()
-
-        assertEquals(listOf<NotesAction>(NotesAction.Open(id = "7")), actions)
-    }
-}
-```
-
-- Dependency: `org.jetbrains.compose.ui:ui-test` in `commonTest`. Newer Compose Multiplatform
-  versions also ship `androidx.compose.ui.test.v2.runComposeUiTest`. Use the import that the
-  project's version documents.
-- These tests run on the iOS simulator (`iosSimulatorArm64Test`), on desktop JVM (`jvmTest`) and as
-  Android **device** tests (`connectedAndroidTest`). The official docs say common Compose tests cannot
-  run as Android local (host) tests.
-- Find nodes by `testTag`, never by display text. See the `mobile-accessibility-test-ids` skill.
-
 ## Dependencies
 
 Version-catalog entries (versions live in `[versions]`; never inline them in `build.gradle.kts`):
@@ -193,7 +179,7 @@ ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 koin-test = { module = "io.insert-koin:koin-test", version.ref = "koin" }
 
 [plugins]
-mokkery = { id = "dev.mokkery", version.ref = "mokkery" }
+mokkery = { id = "dev.mokkery", version.ref = "mokkery" }   # version matched to Kotlin (see above)
 ```
 
 ```kotlin

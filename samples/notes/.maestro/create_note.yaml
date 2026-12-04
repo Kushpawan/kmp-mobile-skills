@@ -1,0 +1,35 @@
+# Journey: create the first note from an empty list.
+# Ids come from shared/src/commonMain/kotlin/com/example/app/ui/TestTags.kt. On Android they are
+# resource ids because MainActivity sets testTagsAsResourceId; on iOS testTag maps to
+# accessibilityIdentifier. The same file therefore runs on both platforms.
+# Run: maestro --platform android test -e APP_ID=com.example.app.notes .maestro/create_note.yaml
+appId: ${APP_ID}
+tags:
+  - smoke
+---
+- launchApp:
+    clearState: true          # fresh database; this flow must not depend on another flow
+- extendedWaitUntil:          # cold start on a CI emulator can take longer than the 7 s default
+    visible:
+      id: empty_state
+    timeout: 15000
+- tapOn:
+    id: add_note_button
+- waitForAnimationToEnd:      # navigation transition to the editor
+    timeout: 3000
+- tapOn:
+    id: editor_title_field    # focus the field before typing
+- inputText: Groceries
+- tapOn:
+    id: editor_body_field
+- inputText: Milk, eggs, bread
+- tapOn:
+    id: save_note_button      # saving returns to the list
+- assertVisible:
+    id: notes_list
+- assertVisible:
+    id: note_row_.*           # regex: the row id contains the generated note id
+- assertVisible:
+    text: .*Groceries.*       # the clickable row may merge title and body into one text on Android
+- assertNotVisible:
+    id: empty_state

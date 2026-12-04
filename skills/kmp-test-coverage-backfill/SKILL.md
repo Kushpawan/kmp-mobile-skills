@@ -2,7 +2,7 @@
 name: kmp-test-coverage-backfill
 description: Use when Kotlin Multiplatform unit-test coverage must go up - a Kover report (koverXmlReport, report.xml) below target, koverVerify failing the build, "backfill tests", "get this module to 80% coverage", a module drifting below its threshold, or untested ViewModels, use cases, mappers and repositories in commonMain.
 license: Apache-2.0
-compatibility: Kotlin Multiplatform Gradle module with the Kover Gradle plugin 0.9.x (or ready to add it) and commonTest. Python 3.9+ (standard library only) for the report parser. iOS test verification needs macOS with Xcode.
+compatibility: Kotlin Multiplatform Gradle module with the Kover Gradle plugin 0.9.x (0.9.11 is current as of December 2026; or ready to add it) and commonTest. Python 3.9+ (standard library only) for the report parser. iOS test verification needs macOS with Xcode.
 metadata:
   category: testing
   platforms: android, ios
@@ -33,8 +33,8 @@ from a Kover report produced in this session. Never estimate a number.
 
 - Writing tests for a new feature as you build it: use `kmp-testing-patterns`.
 - Checking that a change builds and passes on both platforms: use `kmp-build-check`.
-- UI, screenshot or end-to-end tests: Composables are excluded here; see `mobile-accessibility-test-ids`
-  for locators.
+- UI, screenshot or end-to-end tests: Composables are excluded here. Use
+  `compose-multiplatform-ui-testing`, `kmp-screenshot-testing` or `kmp-maestro-e2e`.
 
 ## Step 0 - Read the project first
 
@@ -48,7 +48,8 @@ from a Kover report produced in this session. Never estimate a number.
 4. **Learn the test idiom from 2-3 existing tests:**
    - test naming (default `should_<expected>_when_<condition>`);
    - assertion library;
-   - Turbine or not;
+   - Turbine or not (1.2.1 is the current release, unchanged since June 2025);
+   - mocks or not: hand-written fakes, or Mokkery if the project already applies `dev.mokkery`;
    - where fakes live (`Fake*`, `*Fakes.kt`);
    - in-memory production implementations;
    - how dispatchers are injected (`DispatcherProvider` or similar);
@@ -163,6 +164,9 @@ from a Kover report produced in this session. Never estimate a number.
    Excluding a class to hit a number hides code. Propose it instead.
 3. **Stay on the project's test stack.** No new mocking, Robolectric or test-runner dependencies during
    a backfill. With no precedent, use `kotlin.test`, `kotlinx-coroutines-test` and hand-written fakes.
+   If the project already uses Mokkery 3.x for multiplatform mocks, use it, but never bump its
+   version during a backfill: Mokkery versions are matched to Kotlin versions (3.6.0 for Kotlin
+   2.4.x, 3.7.0 for Kotlin 2.5.0, per mokkery.dev in December 2026).
 4. **Do not test** `@Composable` functions, `@Serializable` DTOs, DI modules, generated code, Room DAO
    interfaces or platform entry points. They belong in the exclusion list or in UI tests.
 5. **Complexity is not a deferral reason.** Only `compile`, `runtime`, `suspected-bug`, `needs-seam`,
@@ -211,7 +215,7 @@ Never claim the target is met without the script output, or the XML totals, from
 | Excluding classes to reach the target | The number lies about what is tested | Propose exclusions; the user decides |
 | Asserting what the code "should" do from its name | Tests fail, or encode a misread | Read the branches; flag real bugs as `suspected-bug` |
 | Reading `report.xml` after a failed test run | The file is stale, left over from an earlier run | Check the Gradle exit code first |
-| Adding MockK in `commonTest` | MockK runs on the JVM only; iOS test compilation fails | Hand-written fakes |
+| Adding MockK in `commonTest` | MockK runs on the JVM only; iOS test compilation fails | Hand-written fakes, or Mokkery if the project already uses it |
 
 ## Related skills
 
@@ -219,4 +223,5 @@ Never claim the target is met without the script output, or the XML totals, from
 - `kmp-build-check`: confirm both platforms build and pass after the backfill.
 - `kmp-flaky-test-triage`: when a new or existing test passes and fails between runs.
 - [Kotlin/kotlinx-kover](https://github.com/Kotlin/kotlinx-kover): Kover docs and releases.
+- [Mokkery](https://mokkery.dev): multiplatform mocks, with a Kotlin compatibility table.
 - [skydoves/android-testing-skills](https://github.com/skydoves/android-testing-skills): Android testing skills.

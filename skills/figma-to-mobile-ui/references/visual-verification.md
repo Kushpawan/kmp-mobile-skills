@@ -10,6 +10,7 @@ Contents
 3. [Compare](#3-compare)
 4. [Checklist](#4-checklist)
 5. [Reporting](#5-reporting)
+6. [Optional: render without a phone](#6-optional-render-without-a-phone)
 
 ## 1. Capture the implementation
 
@@ -77,3 +78,17 @@ Design deviations
   D1  Card title uses #1A1C20 with no variable → mapped to AppTheme.colors.onSurface
   D2  Loading state not in the design → spinner in the primary button, assumed
 ```
+
+## 6. Optional: render without a phone
+
+Faster loops for iterating on a component. They do not replace the device or simulator capture in
+step 1: report the phone comparison as NOT RUN if you only used these.
+
+| Tool | Platform | Use | Caveats |
+|---|---|---|---|
+| `android preview render` (Android CLI) | Android | Builds a target and renders its `@Preview` functions to PNG, with no device or IDE. `android preview list` shows what it found. Google reports agents finished UI tasks 77% faster with up to 3x fewer tokens using `android preview` (internal testing). | Not verified on `@Preview` functions in a KMP module (`commonMain`, or the `com.android.kotlin.multiplatform.library` plugin). Run `android preview render --help` for the target flags. If it cannot find or render the preview, fall back to `android studio render-compose-preview` (needs a running Android Studio) or the IDE preview pane. |
+| Compose Hot Reload MCP server | Desktop (JVM) | Agent tools such as `reload`, `take_screenshot`, `get_semantic_tree`, `get_logs` and `click` against the running desktop app. Configure the MCP client to run `./gradlew --no-daemon --quiet --console=plain hotMcpServer` (or `:<module>:hotMcpServer<Target>` when the module has several JVM targets). | Experimental, Compose Multiplatform 1.12 or later, and only when the project has a desktop target. It shows the common UI on desktop, not on a phone. |
+| Xcode 27 Previews resize mode | iOS (SwiftUI) | Click "enter resize mode" in Xcode Previews (or in the Device Hub app) and drag the device edges to check any width without several simulators. | Useful for the resizable iPhone windows in iOS 27. Still compare on a simulator at the frame's width. |
+
+Do not install these tools without asking. Use the ones already present (`command -v android`,
+the project's Compose Multiplatform version and targets, the installed Xcode version).

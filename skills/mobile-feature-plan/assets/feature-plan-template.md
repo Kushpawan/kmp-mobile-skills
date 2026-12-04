@@ -38,6 +38,8 @@ test style `<…>`.
 Modules touched: <`:feature:notes`, `:shared`, `:androidApp`, `iosApp`>
 Modules created: <none | `:feature:notes` via kmp-feature-module>
 Platform-parity notes: <capability differences and how each platform handles them>
+Platform readiness: <Android targetSdk `<n>` — targetSdk 37 changes that apply, or "none"> ·
+<iOS host uses UIScene lifecycle: yes / no> · <screens handle resizable iPhone windows: yes / n/a>
 
 ## 4. Design references
 
@@ -128,6 +130,15 @@ Each phase compiles and passes its tests on its own.
 ```
 
 ## 7. Test plan
+
+Test levels (use the tools the project already has; write "none" with a reason otherwise):
+
+| Level | Tool | Location | ACs covered | Command |
+|---|---|---|---|---|
+| Unit | <kotlin.test + fakes> | <`commonTest`> | <AC-1, AC-2, AC-3> | <`./gradlew :<module>:allTests`> |
+| UI | <Compose UI test / XCUITest> | <path> | <AC-4> | <task or xcodebuild test command> |
+| Screenshot | <project's screenshot tool or none> | <path> | <AC-…> | <command> |
+| E2E | <Maestro flow or none> | <`maestro/<feature>.yaml`> | <AC-…> | <`maestro test maestro/<feature>.yaml`> |
 
 | AC | Shared test | Android | iOS | Manual check |
 |---|---|---|---|---|
