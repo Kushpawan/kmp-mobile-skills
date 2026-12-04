@@ -35,6 +35,14 @@ pack and is written with KMP in mind. Its AGP 9 migration, CocoaPods-to-SPM migr
 build performance skills complement `kmp-feature-module`, `kmp-xcframework-distribution` and
 `kmp-build-failure-triage` here.
 
+## InsertKoinIO/koin-skills
+
+[InsertKoinIO/koin-skills](https://github.com/InsertKoinIO/koin-skills) is the official Koin pack
+(setup, diagnosis, the Koin Compiler Plugin and migrations from other DI libraries). It is the source
+of truth for Koin APIs. `kmp-koin-di` here covers where the modules live in a KMP project
+(`commonMain` vs platform modules, `doInitKoin` from Swift, ViewModels in shared code) and routes Koin
+API detail to the official skills.
+
 ## Compose packs
 
 [chrisbanes/skills](https://github.com/chrisbanes/skills),
@@ -54,6 +62,14 @@ existing code wins.
 concurrency and Swift Testing skills by the same authors, are fully applicable to the iOS app target.
 They do not know about the Kotlin framework; use `kmp-swiftui-interop` for the boundary (observing
 Kotlin `Flow`s, `suspend` functions, sealed classes and exceptions from Swift).
+
+## Xcode's own skills
+
+Xcode 27 ships agent skills of its own for Swift and SwiftUI work, including an app modernization
+skill that can convert an app to the UIScene life cycle. `xcrun agent skills export --output-dir <folder>` copies them to a folder that
+other agents read, for example `.agents/skills/`. They apply to the iOS app target and Swift code.
+Use `kmp-swiftui-interop` and `kmp-xcframework-distribution` for the boundary with the Kotlin
+framework. [INSTALL.md](../INSTALL.md#xcode) has the details and what is still unverified.
 
 ## When two skills overlap
 

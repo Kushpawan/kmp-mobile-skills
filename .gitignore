@@ -1,6 +1,7 @@
 # claude plugin eval output
 evals/results/
 evals/**/results/
+benchmark/results/
 
 # Python
 __pycache__/

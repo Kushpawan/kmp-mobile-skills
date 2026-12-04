@@ -81,7 +81,7 @@ Room 3 package move and the iOS linker pitfalls are in the `kmp-room-database` s
   and bridge into Android components with the DI library's Android integration. Koin 4 can add the
   Koin Compiler Plugin for build-time graph checks; setup and version requirements are in the
   `kmp-koin-di` skill, and Koin's own
-  [`di-migration`](https://github.com/InsertKoinIO/koin-skills/blob/main/skills/di-migration/SKILL.md)
+  [`di-migration`](https://github.com/InsertKoinIO/koin-skills/blob/main/plugin/skills/di-migration/SKILL.md)
   skill covers Hilt/Dagger to Koin.
 
 **java.time → kotlinx-datetime.** `LocalDate`, `LocalDateTime`, `TimeZone`, `DateTimePeriod` map

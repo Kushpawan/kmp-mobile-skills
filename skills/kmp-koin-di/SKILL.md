@@ -32,10 +32,10 @@ Use the official Koin skills (`/plugin marketplace add InsertKoinIO/koin-skills`
 
 | Need | Official skill |
 |---|---|
-| Definition syntax, qualifiers, scopes, Android-only entry points | [`koin`](https://github.com/InsertKoinIO/koin-skills/blob/main/skills/koin/SKILL.md) |
-| Koin in a project with no DI, Annotations vs DSL, Gradle versions | [`koin-setup`](https://github.com/InsertKoinIO/koin-skills/blob/main/skills/koin-setup/SKILL.md) |
-| Hilt, Dagger, Kodein, Metro, Koin 3.x or Koin KSP to Koin 4 + Compiler Plugin | [`di-migration`](https://github.com/InsertKoinIO/koin-skills/blob/main/skills/di-migration/SKILL.md) |
-| A `[KOIN-…]` code or `org.koin.core.error.*` trace not explained here; slow start-up, duplicates | [`koin-diagnose`](https://github.com/InsertKoinIO/koin-skills/blob/main/skills/koin-diagnose/SKILL.md) |
+| Definition syntax, qualifiers, scopes, Android-only entry points | [`koin`](https://github.com/InsertKoinIO/koin-skills/blob/main/plugin/skills/koin/SKILL.md) |
+| Koin in a project with no DI, Annotations vs DSL, Gradle versions | [`koin-setup`](https://github.com/InsertKoinIO/koin-skills/blob/main/plugin/skills/koin-setup/SKILL.md) |
+| Hilt, Dagger, Kodein, Metro, Koin 3.x or Koin KSP to Koin 4 + Compiler Plugin | [`di-migration`](https://github.com/InsertKoinIO/koin-skills/blob/main/plugin/skills/di-migration/SKILL.md) |
+| A `[KOIN-…]` code or `org.koin.core.error.*` trace not explained here; slow start-up, duplicates | [`koin-diagnose`](https://github.com/InsertKoinIO/koin-skills/blob/main/plugin/skills/koin-diagnose/SKILL.md) |
 
 Also not for a project on another DI framework it keeps (follow it), what the repositories and
 clients are (**kmp-data-layer**), or `expect`/`actual` design beyond bindings (**kmp-expect-actual**).

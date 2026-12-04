@@ -247,7 +247,7 @@ and the other platform still works on the same path.
 - `kmp-koin-di` — the app's Koin conventions.
 - [android/skills `performance/anr-audit-and-fix`](https://github.com/android/skills/tree/main/performance/anr-audit-and-fix) — ANR trace diagnosis, and Android-only ANRs (link, not duplicated here).
 - [android/skills `devtools/android-cli`](https://github.com/android/skills/tree/main/devtools/android-cli) — `android signals` for Crashlytics crashes, ANRs and heap dumps.
-- [InsertKoinIO/koin-skills `koin-diagnose`](https://github.com/InsertKoinIO/koin-skills/tree/main/skills/koin-diagnose) — `[KOIN-…]` compile errors and `org.koin.core.error.*` exceptions.
+- [InsertKoinIO/koin-skills `koin-diagnose`](https://github.com/InsertKoinIO/koin-skills/tree/main/plugin/skills/koin-diagnose) — `[KOIN-…]` compile errors and `org.koin.core.error.*` exceptions.
 - [CharlesWiltgen/Axiom `axiom-analyze-crash`](https://github.com/CharlesWiltgen/Axiom/tree/main/axiom-codex/skills/axiom-analyze-crash) and the [`xcsym`](https://github.com/CharlesWiltgen/Axiom/tree/main/tools/xcsym) symbolication tool (MIT, linked) — deeper `.ips`, MetricKit and `.xccrashpoint` analysis for the Swift side.
 - [touchlab/CrashKiOS](https://github.com/touchlab/CrashKiOS) — Kotlin stacks for iOS crashes in Crashlytics and Bugsnag.
 - [Kotlin/Native debugging](https://kotlinlang.org/docs/native-debugging.html) — dSYMs, LLDB and `kfun:` breakpoints.

@@ -7,6 +7,8 @@ skill is a patch release, and renaming or removing a skill is a major release.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
 ### Added
 
 - `kmp-toolchain-upgrade`: plans Kotlin, Compose Multiplatform, AGP, Gradle, JDK, KSP and Xcode
@@ -22,6 +24,14 @@ skill is a patch release, and renaming or removing a skill is a major release.
   MCP server, and CI jobs.
 - `samples/notes`: a small Kotlin 2.5 / Compose Multiplatform 1.13 / AGP 9.4 notes app (Room 3,
   Navigation 3, Koin) with unit, UI, screenshot and Maestro tests, used to check the skills.
+- `benchmark/`: KMP fix-it cases for `claude plugin eval` that compare the agent with and without
+  the plugin. `scripts/check_benchmark.py` proves each case fails on its broken fixture and passes
+  on a reference fix (run in CI), and `scripts/benchmark_report.py` adds per-case and per-skill
+  standard deviation to the results. A manual **Benchmark** workflow runs the suite under a cost cap.
+- `scripts/check_links.py` and a weekly **Links** workflow: fail when a companion pack is archived,
+  renamed or deleted, or a linked page returns 404.
+- `docs/companions.json`: the packs this repo links to, rendered into the README "Works well with"
+  table by `sync_manifests.py`. Adds the official Koin skills.
 
 ### Changed
 
@@ -78,6 +88,14 @@ skill is a patch release, and renaming or removing a skill is a major release.
   flake classes for v2 UI tests, Maestro waits and screenshot noise.
 - `figma-to-mobile-ui`, `kmp-dev-machine-cleanup`, `mobile-bug-fix`, `mobile-feature-implement`,
   `mobile-feature-plan`: small updates for the testing pack, Android CLI and iOS 27.
+- `INSTALL.md`: checked against each vendor's documentation in December 2026. New sections for
+  Android Studio (Quail folders and Bring Your Own Agent), Xcode 27 (agent config folders, plug-ins,
+  `xcrun mcpbridge`, exporting Xcode's skills), JetBrains Junie and GitHub Copilot with `gh skill`.
+  Fixes the Claude Code team setup and update commands.
+
+### Fixed
+
+- Links to the official Koin skills point at their current `plugin/skills/` paths.
 
 ## [0.1.0] - 2026-10-22
 

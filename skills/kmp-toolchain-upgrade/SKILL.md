@@ -208,7 +208,7 @@ where they will run (CI on `xcode-27`, a teammate's Mac). A CI change is verifie
   [kotlin-agent-skills README](https://github.com/Kotlin/kotlin-agent-skills)).
 - Google [`agp-9-upgrade`](https://github.com/android/skills/tree/main/build-system/agp/agp-9-upgrade) —
   the pure-Android `androidApp` host module only; it excludes KMP modules.
-- Koin [`di-migration`](https://github.com/InsertKoinIO/koin-skills/tree/main/skills/di-migration) —
+- Koin [`di-migration`](https://github.com/InsertKoinIO/koin-skills/tree/main/plugin/skills/di-migration) —
   moving to Koin 4.x with the Compiler Plugin, whose Kotlin support gates the Kotlin bump.
 - Official sources: [KMP compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html),
   [KGP compatibility](https://kotlinlang.org/docs/gradle-configure-project.html),

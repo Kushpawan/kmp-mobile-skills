@@ -33,7 +33,7 @@ change that fixes iOS can break Android, and the reverse.
 - Builds succeed but are slow (Kotlin/Native compile or link) — JetBrains'
   [`kotlin-tooling-native-build-performance`](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-native-build-performance).
 - A `[KOIN-…]` compile error from the Koin compiler plugin — the official
-  [`koin-diagnose`](https://github.com/InsertKoinIO/koin-skills/tree/main/skills/koin-diagnose) skill
+  [`koin-diagnose`](https://github.com/InsertKoinIO/koin-skills/tree/main/plugin/skills/koin-diagnose) skill
   (KMP wiring questions: `kmp-koin-di`).
 - Planning which Kotlin, Compose Multiplatform, AGP, Gradle, JDK and Xcode versions to move to — use
   `kmp-toolchain-upgrade`. This skill fixes the build that broke.
@@ -221,7 +221,7 @@ xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
 - `kmp-gradle-version-catalog` — catalog entries and version keys for the fix.
 - `kmp-toolchain-upgrade` — the Kotlin / Compose Multiplatform / AGP / Gradle / JDK / Xcode matrix and
   upgrade order, when the failure is "we are on an unsupported combination".
-- `kmp-koin-di` — Koin wiring across KMP modules; official [`koin-diagnose`](https://github.com/InsertKoinIO/koin-skills/tree/main/skills/koin-diagnose)
+- `kmp-koin-di` — Koin wiring across KMP modules; official [`koin-diagnose`](https://github.com/InsertKoinIO/koin-skills/tree/main/plugin/skills/koin-diagnose)
   for `[KOIN-…]` codes.
 - `kmp-expect-actual` — designing the platform split when an expect/actual error is really a design problem.
 - `kmp-crash-triage` — crashes that are not caused by build configuration.

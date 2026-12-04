@@ -1,0 +1,25 @@
+name: Links
+
+# Weekly: fails when a companion pack is archived, renamed or deleted, or a linked page returns 404/410.
+# Sites that refuse automated requests are reported as warnings only.
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Companion packs and every Markdown link
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/check_links.py --all

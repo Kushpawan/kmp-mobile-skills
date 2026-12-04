@@ -13,8 +13,8 @@ frames, stop a flaky test, review a change for Android/iOS divergence. Skills lo
 needs them, so installing all of them costs almost nothing until one is used.
 
 They follow the open [Agent Skills](https://agentskills.io/specification) format, so the same files work
-in **Claude Code, OpenAI Codex, Cursor, Gemini CLI, GitHub Copilot, VS Code, Windsurf, JetBrains Junie
-and Android Studio**.
+in **Claude Code, OpenAI Codex, Cursor, Gemini CLI, GitHub Copilot, VS Code, Windsurf, JetBrains Junie,
+Android Studio and the agents in Xcode**.
 
 ## Quick start
 
@@ -180,17 +180,24 @@ Every other agent gets the same review through the `kmp-code-review` skill.
 
 These packs cover native-platform topics in depth. This repo links to them rather than copying them.
 
-| Pack | Covers | License |
-|---|---|---|
-| [android/skills](https://github.com/android/skills) | Official Android: ANR, profiler, Compose performance, Navigation 3, R8, XML→Compose, security | Apache-2.0 |
-| [Kotlin/kotlin-agent-skills](https://github.com/Kotlin/kotlin-agent-skills) | Official Kotlin: AGP 9 migration for KMP, CocoaPods→SPM, Kotlin/Native build performance | Apache-2.0 |
-| [chrisbanes/skills](https://github.com/chrisbanes/skills) | Kotlin API design, coroutines/Flow, Compose state, Compose UI testing, Gradle | Apache-2.0 |
-| [Meet-Miyani/compose-skill](https://github.com/Meet-Miyani/compose-skill) | Compose Multiplatform architecture, UI, data, platform | MIT |
-| [skydoves/compose-performance-skills](https://github.com/skydoves/compose-performance-skills) | Compose stability, Baseline Profiles, Macrobenchmark | Apache-2.0 |
-| [AvdLee/SwiftUI-Agent-Skill](https://github.com/AvdLee/SwiftUI-Agent-Skill) | SwiftUI state, composition, performance | MIT |
-| [twostraws/SwiftUI-Agent-Skill](https://github.com/twostraws/SwiftUI-Agent-Skill) | SwiftUI review and modern APIs | MIT |
-| [AvdLee/Swift-Concurrency-Agent-Skill](https://github.com/AvdLee/Swift-Concurrency-Agent-Skill) | Swift concurrency | MIT |
-| [CharlesWiltgen/Axiom](https://github.com/CharlesWiltgen/Axiom) | iOS crash symbolication, memory and performance audits | MIT |
+<!-- companions:start -->
+
+| Pack | Publisher | Covers | License |
+|---|---|---|---|
+| [android/skills](https://github.com/android/skills) | Google (official) | Android: ANR, profiler, Compose performance, Navigation 3, R8, XML→Compose, security | Apache-2.0 |
+| [Kotlin/kotlin-agent-skills](https://github.com/Kotlin/kotlin-agent-skills) | JetBrains (official) | AGP 9 migration for KMP, CocoaPods→SPM, Kotlin/Native build performance | Apache-2.0 |
+| [InsertKoinIO/koin-skills](https://github.com/InsertKoinIO/koin-skills) | Koin (official) | Koin DSL, annotations, the Koin Compiler Plugin and migrations | Apache-2.0 |
+| [chrisbanes/skills](https://github.com/chrisbanes/skills) | Community | Kotlin API design, coroutines and Flow, Compose state, Compose UI testing, Gradle | Apache-2.0 |
+| [Meet-Miyani/compose-skill](https://github.com/Meet-Miyani/compose-skill) | Community | Compose Multiplatform architecture, UI, data, platform | MIT |
+| [skydoves/compose-performance-skills](https://github.com/skydoves/compose-performance-skills) | Community | Compose stability, Baseline Profiles, Macrobenchmark | Apache-2.0 |
+| [AvdLee/SwiftUI-Agent-Skill](https://github.com/AvdLee/SwiftUI-Agent-Skill) | Community | SwiftUI state, composition, performance | MIT |
+| [twostraws/SwiftUI-Agent-Skill](https://github.com/twostraws/SwiftUI-Agent-Skill) | Community | SwiftUI review and modern APIs | MIT |
+| [AvdLee/Swift-Concurrency-Agent-Skill](https://github.com/AvdLee/Swift-Concurrency-Agent-Skill) | Community | Swift concurrency | MIT |
+| [CharlesWiltgen/Axiom](https://github.com/CharlesWiltgen/Axiom) | Community | iOS crash symbolication, memory and performance audits | MIT |
+
+_Generated from `docs/companions.json` by `scripts/sync_manifests.py`; do not edit by hand._
+
+<!-- companions:end -->
 
 [docs/using-with-other-skill-packs.md](docs/using-with-other-skill-packs.md) explains which Android
 skills are safe to apply to shared KMP code and which only apply to the Android host app.
@@ -201,8 +208,10 @@ skills are safe to apply to shared KMP code and which only apply to the Android 
 skills/<skill-name>/SKILL.md   one skill per folder (+ references/, scripts/, assets/)
 agents/                        Claude Code subagents
 evals/<skill>-trigger/         claude plugin eval cases: does a realistic prompt load the skill?
+benchmark/<case>/              with/without-plugin cases: does the agent get the KMP fix right?
+samples/notes/                 small KMP app the skills' snippets and tests are checked against
 docs/                          authoring guide and guides for using other packs alongside
-scripts/                       validate, sync manifests, scaffold evals, run tests
+scripts/                       validate, sync manifests, scaffold evals, run tests, check links
 .claude-plugin/ .codex-plugin/ .cursor-plugin/ .agents/plugins/ plugin.json gemini-extension.json
                                install manifests for each agent family
 ```
@@ -216,6 +225,7 @@ New skills, fixes and better examples are welcome. Read [CONTRIBUTING.md](CONTRI
 python3 scripts/validate_skills.py --strict
 python3 scripts/sync_manifests.py --check
 python3 scripts/run_tests.py
+python3 scripts/check_benchmark.py
 ```
 
 ## Security

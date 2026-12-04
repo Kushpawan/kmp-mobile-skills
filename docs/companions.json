@@ -1,0 +1,65 @@
+{
+  "_comment": "Skill packs this repo links to instead of copying. scripts/sync_manifests.py renders the README 'Works well with' table from this file; scripts/check_links.py fails when a repository here is missing or archived. Edit this file, then run sync_manifests.py.",
+  "companions": [
+    {
+      "repo": "android/skills",
+      "publisher": "Google (official)",
+      "covers": "Android: ANR, profiler, Compose performance, Navigation 3, R8, XML→Compose, security",
+      "license": "Apache-2.0"
+    },
+    {
+      "repo": "Kotlin/kotlin-agent-skills",
+      "publisher": "JetBrains (official)",
+      "covers": "AGP 9 migration for KMP, CocoaPods→SPM, Kotlin/Native build performance",
+      "license": "Apache-2.0"
+    },
+    {
+      "repo": "InsertKoinIO/koin-skills",
+      "publisher": "Koin (official)",
+      "covers": "Koin DSL, annotations, the Koin Compiler Plugin and migrations",
+      "license": "Apache-2.0"
+    },
+    {
+      "repo": "chrisbanes/skills",
+      "publisher": "Community",
+      "covers": "Kotlin API design, coroutines and Flow, Compose state, Compose UI testing, Gradle",
+      "license": "Apache-2.0"
+    },
+    {
+      "repo": "Meet-Miyani/compose-skill",
+      "publisher": "Community",
+      "covers": "Compose Multiplatform architecture, UI, data, platform",
+      "license": "MIT"
+    },
+    {
+      "repo": "skydoves/compose-performance-skills",
+      "publisher": "Community",
+      "covers": "Compose stability, Baseline Profiles, Macrobenchmark",
+      "license": "Apache-2.0"
+    },
+    {
+      "repo": "AvdLee/SwiftUI-Agent-Skill",
+      "publisher": "Community",
+      "covers": "SwiftUI state, composition, performance",
+      "license": "MIT"
+    },
+    {
+      "repo": "twostraws/SwiftUI-Agent-Skill",
+      "publisher": "Community",
+      "covers": "SwiftUI review and modern APIs",
+      "license": "MIT"
+    },
+    {
+      "repo": "AvdLee/Swift-Concurrency-Agent-Skill",
+      "publisher": "Community",
+      "covers": "Swift concurrency",
+      "license": "MIT"
+    },
+    {
+      "repo": "CharlesWiltgen/Axiom",
+      "publisher": "Community",
+      "covers": "iOS crash symbolication, memory and performance audits",
+      "license": "MIT"
+    }
+  ]
+}

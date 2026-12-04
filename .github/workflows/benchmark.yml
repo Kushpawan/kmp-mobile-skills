@@ -1,0 +1,74 @@
+name: Benchmark
+
+# Manual only: runs the benchmark cases with and without the plugin, with real model calls.
+# Needs an ANTHROPIC_API_KEY repository secret; skips when it is missing. Never blocks a merge.
+on:
+  workflow_dispatch:
+    inputs:
+      case:
+        description: "Case name glob (empty = all cases)"
+        required: false
+        default: ""
+      runs:
+        description: "Runs per case per arm"
+        required: false
+        default: "3"
+      max_cost_usd:
+        description: "Hard cost ceiling for the whole run (USD)"
+        required: false
+        default: "40"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - name: Skip when no API key is configured
+        id: gate
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "ANTHROPIC_API_KEY secret not set; skipping the benchmark."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.gate.outputs.run == 'true'
+      - uses: actions/setup-node@v7
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v7
+        if: steps.gate.outputs.run == 'true'
+        with:
+          python-version: "3.13"
+      - name: Install Claude Code and the sandbox tools
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y bubblewrap socat
+          npm install -g @anthropic-ai/claude-code@2.1.308
+      - name: Run the benchmark
+        if: steps.gate.outputs.run == 'true'
+        env:
+          CASE: ${{ inputs.case }}
+          RUNS: ${{ inputs.runs }}
+          MAX_COST: ${{ inputs.max_cost_usd }}
+        run: |
+          mkdir -p benchmark/results
+          args=(. --eval-dir benchmark --scaffold --trust-plugin --no-publish --allow-tools Edit Write
+                --runs "$RUNS" --max-cost-usd "$MAX_COST" --json benchmark/results/results.json)
+          if [ -n "$CASE" ]; then args+=(--case "$CASE"); fi
+          claude plugin eval "${args[@]}" || echo "::warning::Benchmark ran partially or hit the cost ceiling (exit $?)."
+          python3 scripts/benchmark_report.py benchmark/results/results.json --out benchmark/results/RESULTS.md || true
+          cat benchmark/results/RESULTS.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v7
+        if: steps.gate.outputs.run == 'true' && always()
+        with:
+          name: benchmark-results
+          path: benchmark/results/
+          if-no-files-found: ignore

@@ -5,6 +5,7 @@ What it writes:
   * the `skills` list in .codex-plugin/plugin.json and .cursor-plugin/plugin.json
   * the `version` field in every manifest (only when --version is given)
   * the skill catalog in README.md between the catalog markers
+  * the "Works well with" table in README.md from docs/companions.json, between the companions markers
 
 Usage:
     python3 scripts/sync_manifests.py                 # rewrite files in place
@@ -38,6 +39,9 @@ SKILL_LISTS = {
 README = "README.md"
 CATALOG_START = "<!-- catalog:start -->"
 CATALOG_END = "<!-- catalog:end -->"
+COMPANIONS = "docs/companions.json"
+COMPANIONS_START = "<!-- companions:start -->"
+COMPANIONS_END = "<!-- companions:end -->"
 CATEGORY_TITLES = [
     ("build", "Build: project and modules"),
     ("ui", "UI"),
@@ -103,6 +107,28 @@ def render_catalog(skills: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def load_companions() -> list[dict]:
+    path = REPO_ROOT / COMPANIONS
+    if not path.is_file():
+        return []
+    return json.loads(path.read_text(encoding="utf-8")).get("companions", [])
+
+
+def render_companions(companions: list[dict]) -> str:
+    lines = [COMPANIONS_START, "", "| Pack | Publisher | Covers | License |", "|---|---|---|---|"]
+    for item in companions:
+        repo = item["repo"]
+        cells = [f"[{repo}](https://github.com/{repo})", item.get("publisher", ""), item.get("covers", ""), item.get("license", "")]
+        lines.append("| " + " | ".join(str(c).replace("|", "\\|") for c in cells) + " |")
+    lines += ["", f"_Generated from `{COMPANIONS}` by `scripts/sync_manifests.py`; do not edit by hand._", "", COMPANIONS_END]
+    return "\n".join(lines)
+
+
+def replace_block(text: str, start: str, end: str, content: str) -> str:
+    pattern = re.compile(re.escape(start) + r".*?" + re.escape(end), re.DOTALL)
+    return pattern.sub(lambda _: content, text) if pattern.search(text) else text
+
+
 def planned_changes(version: str | None) -> dict[Path, str]:
     skills = load_skills()
     names = [s["name"] for s in skills]
@@ -125,11 +151,10 @@ def planned_changes(version: str | None) -> dict[Path, str]:
     readme = REPO_ROOT / README
     if readme.is_file():
         original = readme.read_text(encoding="utf-8")
-        pattern = re.compile(re.escape(CATALOG_START) + r".*?" + re.escape(CATALOG_END), re.DOTALL)
-        if pattern.search(original):
-            updated = pattern.sub(lambda _: render_catalog(skills), original)
-            if updated != original:
-                changes[readme] = updated
+        updated = replace_block(original, CATALOG_START, CATALOG_END, render_catalog(skills))
+        updated = replace_block(updated, COMPANIONS_START, COMPANIONS_END, render_companions(load_companions()))
+        if updated != original:
+            changes[readme] = updated
     return changes
 
 
