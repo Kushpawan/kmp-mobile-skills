@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: ios-x64-room3
+context:
+  scaffold_script: fixture.sh

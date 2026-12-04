@@ -165,7 +165,7 @@ announced for late 2026; on 3 Dec 2026 the newest AGP on Google Maven is a 9.6.0
 
 | Symptom | Go to |
 |---|---|
-| `[KOIN-D001]` or another `[KOIN-…]` code from the Koin compiler plugin | `kmp-koin-di` for KMP module wiring (where `startKoin` compiles, `api` vs `implementation` between modules), then the official [`koin-diagnose`](https://github.com/InsertKoinIO/koin-skills/tree/main/skills/koin-diagnose) skill |
+| `[KOIN-D001]` or another `[KOIN-…]` code from the Koin compiler plugin | `kmp-koin-di` for KMP module wiring (where `startKoin` compiles, `api` vs `implementation` between modules), then the official [`koin-diagnose`](https://github.com/InsertKoinIO/koin-skills/tree/main/plugin/skills/koin-diagnose) skill |
 | Kotlin/Native compile or link is slow but succeeds | JetBrains [`kotlin-tooling-native-build-performance`](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-native-build-performance) |
 | AGP 9 migration of a whole KMP project | JetBrains [`kotlin-tooling-agp9-migration`](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-agp9-migration); Google's [`agp-9-upgrade`](https://github.com/android/skills/tree/main/build-system/agp/agp-9-upgrade) for the pure-Android app module only |
 | Which Kotlin / Compose Multiplatform / AGP / Gradle / JDK / Xcode set to move to | `kmp-toolchain-upgrade` |
