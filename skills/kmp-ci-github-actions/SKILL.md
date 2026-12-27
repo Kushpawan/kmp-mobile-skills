@@ -35,8 +35,8 @@ separate release workflow behind a protected environment.
   skill linked below.
 - Bumping Kotlin, AGP, Gradle, Compose Multiplatform or Xcode: use `kmp-toolchain-upgrade`, then
   come back to align the workflow.
-- Dependency vulnerability scanning, lockfiles, SBOMs and Dependabot: use `kmp-dependency-security`
-  (planned for v0.2.0). This skill's workflows build and test only.
+- Dependency vulnerability scanning, lockfiles, SBOMs and Dependabot: use `kmp-dependency-security`.
+  This skill's workflows build and test only.
 
 ## Step 0 — Read the project first
 
@@ -130,9 +130,9 @@ If the Kotlin version is not in `libs.versions.toml`, change the `sed` to read w
 Each Kotlin release line supports one Xcode line, and GitHub ships Xcode 27 on its own image. Pick
 the runner from the Kotlin version:
 
-| Kotlin | Xcode ([compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html)) | Runner label | Xcode on that image (Nov 2026) |
+| Kotlin | Xcode ([compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html)) | Runner label | Xcode on that image (Dec 2026) |
 |---|---|---|---|
-| 2.5.0 | 27.0 | `xcode-27` (macOS 27, arm64) | 27.0, 27.1 (default), 27.2 |
+| 2.5.0 | 27.0 | `xcode-27` (macOS 27, arm64) | 27.0, 27.1 (default), 27.2, 27.3 release candidate |
 | 2.4.0–2.4.21 | 26.4 | `macos-26` = `macos-latest` (arm64) | 26.0.1–26.6 (default 26.6) |
 
 - Select Xcode explicitly with `maxim-lobanov/setup-xcode@v1` and pin the version the guide lists:
@@ -264,7 +264,7 @@ A workflow that only parses is `NOT RUN` for execution until a real run has been
 - `kmp-xcframework-distribution` — publishing a framework from CI.
 - `kmp-toolchain-upgrade` — the Kotlin / AGP / Gradle / Compose Multiplatform / Xcode upgrade plan
   this workflow must follow.
-- `kmp-dependency-security` (planned for v0.2.0) — dependency scanning, lockfiles and SBOMs in CI.
+- `kmp-dependency-security` — dependency scanning, lockfiles and SBOMs in CI.
 - External: [gradle/actions](https://github.com/gradle/actions) ·
   [actions/runner-images](https://github.com/actions/runner-images) ·
   [Kotlin native build performance skill](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-native-build-performance) ·

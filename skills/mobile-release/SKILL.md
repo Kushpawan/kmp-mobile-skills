@@ -61,24 +61,28 @@ scheme** if it is consistent; propose changes only for real defects (drift, ambi
 ### 1. Check the store rules in force today
 
 Read [references/store-requirements.md](references/store-requirements.md). It lists the Play and
-App Store requirements with the date each was checked (2026-12-03) and its primary source. **Store
+App Store requirements with the date each was checked and its primary source. **Store
 rules change several times a year: open the linked source for every row this release depends on
 and compare dates.** If a source changed, it wins; tell the user. Never state an unannounced
 deadline as a rule.
 
-As of 2026-12-03, the ones that most often block a release:
+As of 2026-12-27, the ones that most often block a release:
 
 | Store | Rule | Since / from |
 |---|---|---|
 | Play | New apps and updates target API 36+ (Wear OS and Automotive 35+, TV and XR 34+) | 31 Aug 2026 |
 | Play | Updates must support 16 KB memory pages (risk: native `.so` files) | 1 Feb 2027 |
+| Play | Memory, bitmap and DEX optimization thresholds; missing them can reduce visibility and publishing | 15 Feb 2027 |
+| Play | Apps with sign-in restore it on a new device (Zero-Tap Sign-In); games and private apps are out of scope | April 2027 |
 | Android | Developer verification on certified devices: Brazil, Indonesia, Singapore, Thailand; global in 2027 | 30 Sep 2026 |
 | App Store | Built with Xcode 26+ and the iOS 26 SDK | 28 Apr 2026 |
 | App Store | Deployment target iOS 13 or later | 9 Sep 2026 |
+| App Store | Built with the iOS 27 SDK (Xcode 27) and deployment target iOS 15 or later | April 2027 |
+| App Store | iPhone Duo screenshots for apps built with the iOS 27.1 SDK or later | April 2027 |
 | App Store | Age rating questions (13+/16+/18+, social media); new content descriptors for every app | 31 Jan 2026; descriptors by 12 Jan 2027 |
 
-Expected but **not announced** on 2026-12-03: an Xcode 27 SDK minimum in spring 2027, a Play
-target API 37 deadline, mandatory Accessibility Nutrition Labels.
+Expected but **not announced** on 2026-12-27: a Play target API 37 deadline, mandatory Accessibility
+Nutrition Labels.
 
 **Done when** each rule is marked met, not met (with the fix) or not applicable for this release.
 
@@ -192,7 +196,10 @@ Copy this into the release issue or PR and tick it off.
 - [ ] Release branch / commit chosen; CI green on it (both platforms)
 - [ ] Store rules re-checked against references/store-requirements.md sources (dates still valid)
 - [ ] Android: targetSdk meets the Play floor; .so files 16 KB-aligned (or none); developer verified
+- [ ] Android: `android analyze` shows optimization, shrinking and obfuscation at 25% or more (10 MB+ of DEX); memory vitals under the Play thresholds
+- [ ] Android: sign-in restore works on a new device (apps with sign-in, from April 2027)
 - [ ] iOS: built with the required Xcode/SDK; deployment target ≥ Apple's floor; privacy manifests present
+- [ ] App Store Connect: iPhone Duo screenshots uploaded (iOS 27.1 SDK or later, from April 2027)
 - [ ] App Store Connect: age rating questionnaire and content descriptors answered (by the account owner)
 - [ ] Version bumped in gradle.properties (name + code together); iOS xcconfig synced
 - [ ] CHANGELOG.md updated (user-facing notes; links to issues/PRs)
@@ -235,7 +242,7 @@ after the user confirms** — each of those is visible to users or irreversible.
 | Upload | `upload_to_play_store` (`supply`) | `upload_to_testflight` (`pilot`) |
 | Store release | `track_promote_to: "production"` + `rollout` | `upload_to_app_store` (`deliver`) + `phased_release` |
 | Signing | upload keystore from CI secrets | `match` readonly + App Store Connect API key |
-| Store floor (2026-12-03, re-check) | `targetSdk` 36+; 16 KB pages from 1 Feb 2027 | Xcode 26+ / iOS 26 SDK; deployment target iOS 13+ |
+| Store floor (2026-12-27, re-check) | `targetSdk` 36+; 16 KB pages from 1 Feb 2027; memory and DEX thresholds from 15 Feb 2027 | Xcode 26+ / iOS 26 SDK, iOS 13+; from April 2027 Xcode 27 / iOS 27 SDK, iOS 15+ |
 
 ## Verify
 
@@ -283,6 +290,7 @@ unless the user asked you to run them and you saw them succeed.
 | No mapping file / dSYMs kept | Production stack traces cannot be symbolicated | Upload or archive them in the release job |
 | `targetSdk` below the Play floor | Play rejects the upload | Raise `targetSdk` and test the behaviour changes it turns on |
 | Unaligned prebuilt `.so` in the Android app | From 1 Feb 2027, Play blocks the update | 16 KB checks in the store-requirements reference; upgrade the native dependency |
+| Checking only Apple's "Upcoming requirements" page | On 2026-12-27 it omitted the April 2027 SDK rule | Also open Apple's submission page, linked in the reference |
 | Release CI on an older Xcode | App Store Connect rejects the upload | Xcode version that meets Apple's minimum and matches the Kotlin version |
 | Age rating questions or content descriptors unanswered | The submission is blocked | Ask the account owner to answer them in App Store Connect |
 | Quoting a store deadline from memory or an old reference | Rules move; unannounced dates get treated as rules | Re-check the primary source; mark unannounced items "expected" |

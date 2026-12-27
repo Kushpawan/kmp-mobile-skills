@@ -109,7 +109,7 @@ atos -arch arm64 -o Shared.framework.dSYM/Contents/Resources/DWARF/Shared \
 OS framework frames need the device symbols for that OS version, which Xcode downloads when the
 device is connected.
 
-**Optional tool:** [Axiom `xcsym`](https://github.com/CharlesWiltgen/Axiom/tree/main/tools/xcsym)
+**Optional tool:** [Axiom `axsym`](https://github.com/CharlesWiltgen/Axiom/blob/main/docs/reference/axsym-ref.md)
 (MIT, linked not bundled) symbolicates `.ips`, MetricKit and legacy `.crash` reports with automatic
 dSYM discovery. It covers the Swift side; still check that a dynamic Kotlin framework's own dSYM is
 found and that its frames come back as `kfun:` names.

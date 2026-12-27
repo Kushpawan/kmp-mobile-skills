@@ -94,7 +94,7 @@ Done when you have the full text — every `Caused by:` on Android; the whole re
   mapping from another build gives confident, wrong names.
 - **iOS:** symbolicate with the dSYM whose UUID matches the crashed binary
   (`dwarfdump --uuid` vs. the Binary Images UUID). Use Xcode, `xcrun crashlog`, or `atos` for single
-  addresses; Axiom's `xcsym` tool (linked below) automates dSYM discovery. A dynamic Kotlin
+  addresses; Axiom's `axsym` tool (linked below) automates dSYM discovery. A dynamic Kotlin
   framework has its **own** dSYM; a static one is inside the app's.
 
 Done when your own frames show function names (ideally file and line). If symbols are missing,
@@ -180,7 +180,7 @@ Write the failing test first (see `mobile-bug-fix` step 5). Crash-specific patte
 |---|---|---|
 | `FATAL EXCEPTION: main` / `AndroidRuntime` | Uncaught JVM exception | The **last** `Caused by:` and its first frame in your package |
 | `ANR in com.example.app` | Main thread blocked ~5 s on input | ANR trace main thread — see the Android reference |
-| `ApplicationExitInfo` `REASON_OTHER`, description contains `MemoryLimiter:AnonSwap` | Android 17 memory limiter ended the session | Memory growth → `mobile-performance-fix`; `adb shell am memory-limiter status` |
+| `ApplicationExitInfo` `REASON_MEMORY_LIMITER` (API 37.2+), or `REASON_OTHER` with `MemoryLimiter:AnonSwap` in the description (API 37.0, 37.1) | Android 17 memory limiter ended the session | Memory growth → `mobile-performance-fix`; `adb shell am memory-limiter status` |
 | `IllegalAccessException` from a reflective field write, target 37 | `static final` fields are unmodifiable on Android 17 | The library or code doing the reflection |
 | `IllegalArgumentException: RemoteViews for widget update exceeds maximum bitmap memory usage` | Widget bitmap budget, target 37 | Widget bitmap sizes; `adb shell dumpsys appwidget` |
 | `Fatal signal 11 (SIGSEGV)` + tombstone | Native crash in a `.so` | `ndk-stack` with unstripped libraries |
@@ -233,7 +233,7 @@ and the other platform still works on the same path.
 | Fixing with `try/catch` around the call site | Hides the bug; in coroutines also eats `CancellationException` | Fix the producer; rethrow cancellation |
 | Assuming iOS behaves like Android for exceptions | Android crashes with a JVM trace; Kotlin/Native aborts at the boundary | Design the Swift-facing API to return errors |
 | Converting `.ips` JSON numbers directly | `base` and `imageOffset` are decimal in JSON | Convert to hex before `atos`; or use `xcrun crashlog` |
-| Treating every `REASON_OTHER` exit as a memory-limiter kill | Many exits share that reason | Match `MemoryLimiter:AnonSwap` in the description |
+| Treating every `REASON_OTHER` exit as a memory-limiter kill | Many exits share that reason | Match `REASON_MEMORY_LIMITER` (API 37.2+), or `MemoryLimiter:AnonSwap` in the description |
 | Writing new crash collection on MetricKit APIs marked for deprecation | Apple is rebuilding MetricKit (WWDC26) | Check Apple's current MetricKit docs first; keep existing collection working |
 | Debugging only with the debugger attached | Xcode intercepts the crash, no report is written | Detach (Debug → Detach) to let the OS write the report |
 
@@ -248,6 +248,6 @@ and the other platform still works on the same path.
 - [android/skills `performance/anr-audit-and-fix`](https://github.com/android/skills/tree/main/performance/anr-audit-and-fix) — ANR trace diagnosis, and Android-only ANRs (link, not duplicated here).
 - [android/skills `devtools/android-cli`](https://github.com/android/skills/tree/main/devtools/android-cli) — `android signals` for Crashlytics crashes, ANRs and heap dumps.
 - [InsertKoinIO/koin-skills `koin-diagnose`](https://github.com/InsertKoinIO/koin-skills/tree/main/plugin/skills/koin-diagnose) — `[KOIN-…]` compile errors and `org.koin.core.error.*` exceptions.
-- [CharlesWiltgen/Axiom `axiom-analyze-crash`](https://github.com/CharlesWiltgen/Axiom/tree/main/axiom-codex/skills/axiom-analyze-crash) and the [`xcsym`](https://github.com/CharlesWiltgen/Axiom/tree/main/tools/xcsym) symbolication tool (MIT, linked) — deeper `.ips`, MetricKit and `.xccrashpoint` analysis for the Swift side.
+- [CharlesWiltgen/Axiom `axiom-analyze-crash`](https://github.com/CharlesWiltgen/Axiom/tree/main/axiom-codex/skills/axiom-analyze-crash) and the [`axsym`](https://github.com/CharlesWiltgen/Axiom/blob/main/docs/reference/axsym-ref.md) symbolication tool (MIT, linked) — deeper `.ips`, MetricKit and `.xccrashpoint` analysis for the Swift side.
 - [touchlab/CrashKiOS](https://github.com/touchlab/CrashKiOS) — Kotlin stacks for iOS crashes in Crashlytics and Bugsnag.
 - [Kotlin/Native debugging](https://kotlinlang.org/docs/native-debugging.html) — dSYMs, LLDB and `kfun:` breakpoints.

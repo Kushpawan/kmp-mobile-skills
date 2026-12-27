@@ -160,12 +160,16 @@ analysis on the development machine. The library (`com.squareup.leakcanary:leakc
 added as `debugImplementation(libs.leakcanary.android)` through the version catalog) still works
 in debug builds.
 
-Google's Dev Summit 2026 post announced an `android profiler leakcanary` CLI subcommand, then said
-it is "coming soon"; it is not in the CLI help. Check `android profiler --help` before using it.
+From the terminal, `android profiler leakcanary` (Android CLI 1.1.17205650, December 2026) watches a
+debuggable app and analyses heap dumps on the host. It needs API 29+ and Google's own artifact in the
+app, `com.android.tools.studio.leakcanary:leakcanary` 1.1.0 or newer, not the Square library above. Use
+`start` (with `--project` or `--package`), `events`, `dump` and `stop`; run
+`android profiler leakcanary --help` for the options.
 
 **Android 17 memory limiter.** Android 17 sets per-app memory limits based on the device's total
-RAM. An affected session ends with `ApplicationExitInfo.reason == REASON_OTHER` and a description
-containing `MemoryLimiter:AnonSwap` (reading exit reasons: `kmp-crash-triage`, Android reference).
+RAM. From Android 17 QPR2 (API 37.2), an affected session ends with `ApplicationExitInfo` reason
+`REASON_MEMORY_LIMITER` (17). On API 37.0 and 37.1 the reason is `REASON_OTHER` and the description
+contains `MemoryLimiter:AnonSwap` (reading exit reasons: `kmp-crash-triage`, Android reference).
 Trigger-based profiling with `TRIGGER_TYPE_ANOMALY` collects a heap dump when the limit is hit. Test
 locally on a device that imposes limits:
 
@@ -174,6 +178,21 @@ adb shell am memory-limiter status                      # current limits for vis
 adb shell am memory-limiter manual <pid> <limit-in-MB>  # impose a tighter limit on one process
 adb shell am memory-limiter manual <pid> none           # restore the system default
 ```
+
+**Google Play memory and bitmap limits (from 15 Feb 2027).** Play checks the 90th percentile in Android
+vitals, for phones and tablets
+([thresholds](https://support.google.com/googleplay/android-developer/answer/18852573)). The table for
+every RAM class is in the `mobile-release` skill's store requirements.
+
+- **Memory** is anonymous RSS plus swap. The platform limiter measures something else (resident memory
+  plus file cache, no swap), so do not use one number as the target for the other.
+- **Bitmaps:** 200 MB in user-perceived services and in the background, 400 MB when cached; no
+  foreground limit. If the background number is high, release image caches when the UI is hidden. A
+  running foreground service can hold back `TRIM_MEMORY_UI_HIDDEN`, so also release them on
+  `ProcessLifecycleOwner` `ON_STOP`.
+- Measure with Google's
+  [`bitmap-memory-analyzer`](https://github.com/android/skills/tree/main/performance/bitmap-memory-analyzer);
+  confirm the result in Android vitals after the release.
 
 Field data: `android signals heaps` lists heap dumps that Crashlytics collected on low-memory
 events (needs `android auth login` and a Crashlytics project; field heap dumps were early access in

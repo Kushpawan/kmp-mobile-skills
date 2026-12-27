@@ -25,8 +25,11 @@ measurements after a pause, and compare several repetitions rather than one befo
 - LeakCanary reports retained `Activity`, `Fragment`, `View` and ViewModel instances with the
   reference chain that keeps them — as the library in debug builds, or as the LeakCanary task in
   the Android Studio Profiler (Quail 2 and later), which analyses the heap on your computer.
+- `android profiler leakcanary` does the same from the terminal, with Google's own artifact in the app
+  (Android reference, section 6).
 - On Android 17, a session killed by the memory limiter ends with `ApplicationExitInfo` reason
-  `REASON_OTHER` and `MemoryLimiter:AnonSwap` in the description. A leak that used to survive until
+  `REASON_MEMORY_LIMITER` from API 37.2, or `REASON_OTHER` with `MemoryLimiter:AnonSwap` in the
+  description before it. A leak that used to survive until
   a low-memory kill can now end the session earlier; `adb shell am memory-limiter manual <pid>
   <limit-in-MB>` reproduces it on a device that imposes limits.
 - Usual KMP-on-Android causes: a ViewModel or singleton holding an `Activity` / `View` / `Context`

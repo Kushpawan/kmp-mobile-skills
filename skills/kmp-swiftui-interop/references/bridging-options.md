@@ -14,21 +14,21 @@ Contents
 Versions move fast here. Re-check every row of section 1 before you recommend a library or a Kotlin
 upgrade; the dates say when this file was last checked.
 
-## 1. Status snapshot (checked 3 Dec 2026)
+## 1. Status snapshot (checked 27 Dec 2026)
 
 | Item | State | Source |
 |---|---|---|
 | Kotlin | 2.5.0 stable (2 Dec 2026); pairs with **Xcode 27.0**. 2.4.x pairs with Xcode 26.4 | [Compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html) |
 | Swift export | **Beta** in 2.5.0, new `export { swift { } }` DSL; old `swiftExport { }` is deprecated | [What's new in 2.5.0](https://kotlinlang.org/docs/whatsnew25.html) |
-| SKIE | 0.10.16 (GitHub release dated 10 Nov 2026) adds Kotlin **2.4.21** support. No release announces Kotlin 2.5.0 support yet | [SKIE releases](https://github.com/touchlab/SKIE/releases) |
-| KMP-NativeCoroutines | 1.0.7 built for Kotlin 2.4.21; `1.0.7-kotlin-2.5.0-RC` is a pre-release for 2.5.0-RC. Has a Swift export compatibility mode | [Releases](https://github.com/rickclephas/KMP-NativeCoroutines/releases), [SWIFT_EXPORT.md](https://github.com/rickclephas/KMP-NativeCoroutines/blob/master/SWIFT_EXPORT.md) |
+| SKIE | 0.10.17 (15 Dec 2026) adds Kotlin **2.5.0** support; 0.10.16 stops at 2.4.21. It is on Maven Central without a GitHub release or changelog page | [Maven Central](https://repo1.maven.org/maven2/co/touchlab/skie/gradle-plugin/maven-metadata.xml), [pull request 215](https://github.com/touchlab/SKIE/pull/215) |
+| KMP-NativeCoroutines | 1.0.8 is built for Kotlin 2.5.0; 1.0.7 for 2.4.21. Has a Swift export compatibility mode | [Releases](https://github.com/rickclephas/KMP-NativeCoroutines/releases), [SWIFT_EXPORT.md](https://github.com/rickclephas/KMP-NativeCoroutines/blob/master/SWIFT_EXPORT.md) |
 | KMP-ObservableViewModel | README lists Kotlin 2.4.20 for the latest version | [README](https://github.com/rickclephas/KMP-ObservableViewModel) |
 | Kotlin default minimum iOS (Objective-C framework) | Raised from 14.0 to 15.0 in Kotlin 2.4.0 | [What's new in 2.4.0](https://kotlinlang.org/docs/whatsnew24.html) |
 
-Consequence: a project on SKIE cannot assume it can move to Kotlin 2.5.0 today. Check SKIE's
-releases and changelog (`https://skie.touchlab.co/changelog/<version>`) for "Support for Kotlin
-2.5.0" before bumping Kotlin; if it is absent, stay on Kotlin 2.4.21 or plan a Swift export
-migration.
+Consequence: a project on SKIE can move to Kotlin 2.5.0 if SKIE moves to 0.10.17 in the same commit.
+The pull request lists test suites its author did not run, so build and test the iOS app after the
+bump. For any later Kotlin version, look for a matching SKIE release on Maven Central first; if there is
+none, stay on the current Kotlin.
 
 ## 2. Comparison table
 
@@ -50,7 +50,7 @@ Migrate several Apple targets one at a time.
 1. Follow what the project already uses (Step 0). Changing bridges is a migration, not a detail.
 2. Deployment target below iOS 18, CocoaPods integration, or Objective-C callers of Kotlin →
    Objective-C export (with SKIE or KMP-NativeCoroutines). Swift export is not an option yet.
-3. Already on SKIE and moving to Kotlin 2.5.0 → first confirm SKIE supports 2.5.0 (section 1).
+3. Already on SKIE and moving to Kotlin 2.5.0 → SKIE 0.10.17 or later, in the same commit (section 1).
 4. Greenfield, iOS 18+, Swift package or direct integration, team accepts a Beta → Swift export.
 5. Greenfield that cannot accept a Beta → Objective-C export + SKIE on a Kotlin version SKIE
    supports.
@@ -152,7 +152,10 @@ Output in `BUILT_PRODUCTS_DIR`: `lib<Module>.a`, one `.swiftmodule` per exported
 
 ## 7. Migrating an existing Objective-C/SKIE project
 
-Order matters; each step changes a different part of the project.
+For a whole-project migration, use JetBrains'
+[`kotlin-native-swift-export-migration`](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-native-swift-export-migration)
+skill: it has preflight, scan and verify scripts and a known-issues list. Without it, follow this
+outline. Order matters; each step changes a different part of the project.
 
 1. Inventory: umbrella module and `baseName`, `export(...)` list, Xcode targets and their
    integration, SKIE / KMP-NativeCoroutines, `@ObjCName` / `@HiddenFromObjC` /

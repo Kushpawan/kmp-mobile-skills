@@ -82,14 +82,14 @@ covers native SwiftUI. **Done when** the choice and its reason are written down.
 
 | Situation | Bridge |
 |---|---|
-| Project already has one | Keep it; switching is a migration |
+| Project already has one | Keep it; switching is a migration. For a full move to Swift export, use JetBrains' [`kotlin-native-swift-export-migration`](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-native-swift-export-migration) skill |
 | iOS below 18, CocoaPods, or Objective-C code calls Kotlin | Objective-C export + SKIE or KMP-NativeCoroutines |
 | Greenfield, iOS 18+, Kotlin 2.5.0+, a Beta is acceptable | Swift export |
 | Greenfield that must not depend on a Beta | Objective-C export + SKIE on a Kotlin version SKIE supports |
 
-**Check the plugin before any Kotlin upgrade.** As of 3 Dec 2026, SKIE 0.10.16 supports Kotlin
-2.4.21 and no SKIE release announces 2.5.0 support; KMP-NativeCoroutines has 1.0.7 for 2.4.21 and
-only an RC pre-release for 2.5.0. Kotlin 2.5.0 also requires Xcode 27.
+**Check the plugin before any Kotlin upgrade.** Kotlin 2.5.0 needs SKIE 0.10.17 or later, or
+KMP-NativeCoroutines 1.0.8 or later (checked 27 Dec 2026). Check Maven Central, not only GitHub:
+SKIE 0.10.17 has no GitHub release. Kotlin 2.5.0 is paired with Xcode 27.0.
 
 Swift export (Beta): Kotlin 2.5.0+, iOS 18.0+, `ENABLE_USER_SCRIPT_SANDBOXING = NO`, direct
 integration or a generated Swift package (no CocoaPods), Swift callers only. Gradle shape:
@@ -324,7 +324,7 @@ No macOS/Xcode available → checks 1–3, 5 and 6 are `NOT RUN — requires mac
 | Swift export and Objective-C framework in one Xcode target | Two Kotlin runtimes | One bridge per target; migrate targets one at a time |
 | Swift export with iOS < 18, CocoaPods or script sandboxing | Build fails | iOS 18.0+, leave CocoaPods first, `ENABLE_USER_SCRIPT_SANDBOXING = NO` |
 | Coroutines or Koin as `api` deps of the exported module | Slow or failing full export | `implementation`, thin umbrella, `SwiftExportVisibility.HIDDEN` |
-| Kotlin upgrade without checking SKIE / NativeCoroutines | iOS breaks, Android stays green | Check their releases for the new Kotlin first |
+| Kotlin upgrade without checking SKIE / NativeCoroutines | iOS breaks, Android stays green | Check Maven Central for a release that supports the new Kotlin first |
 | UIKit host without scene lifecycle | No launch with the iOS 27 SDK | `UIWindowSceneDelegate` + manifest, or a SwiftUI `App` |
 | Layout from `UIScreen.main` or idiom | Wrong size in iPhone Mirroring and on iPad | View size, size classes, `windowScene.screen` |
 
@@ -333,8 +333,9 @@ No macOS/Xcode available → checks 1–3, 5 and 6 are `NOT RUN — requires mac
 - `kmp-xcframework-distribution` — packaging (XCFramework, SwiftPM, `swiftPackageIntegration`).
 - `kmp-build-failure-triage` (link and run-script errors), `kmp-crash-triage` (`@Throws` terminations),
   `compose-multiplatform-screen` (Compose UI), `mobile-platform-parity` (resizable iPhone layouts).
-- [Kotlin agent skills](https://github.com/Kotlin/kotlin-agent-skills) — CocoaPods → SwiftPM
-  migration, a prerequisite for Swift export.
+- [Kotlin agent skills](https://github.com/Kotlin/kotlin-agent-skills) (JetBrains) —
+  `kotlin-native-swift-export-migration` for a full Objective-C export, SKIE or KMP-NativeCoroutines to
+  Swift export migration, and CocoaPods → SwiftPM, a prerequisite for it.
 - Apple's Xcode 27 skills, including app modernization (scene lifecycle, resizing):
   `xcrun agent skills export --output-dir <dir>`.
 - [SwiftUI Expert](https://github.com/AvdLee/SwiftUI-Agent-Skill), [SwiftUI Pro](https://github.com/twostraws/SwiftUI-Agent-Skill),
