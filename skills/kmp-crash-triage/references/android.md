@@ -194,10 +194,17 @@ for (exit in exits) {
 Guard the call with `Build.VERSION.SDK_INT >= Build.VERSION_CODES.R` when `minSdk` is lower.
 
 **Android 17 memory limiter.** Android 17 imposes per-app memory limits based on the device's total
-RAM. A session it ends leaves no crash: the exit has reason `REASON_OTHER` and a description that
-contains `MemoryLimiter:AnonSwap`. Match on the description, not on the reason alone — many other
-exits are also `REASON_OTHER`. Crashlytics groups these kills, and field heap dumps for them were in
-early access in November 2026 (`android signals heaps`). Reproduce on a device that imposes limits:
+RAM. A session it ends leaves no crash. Check both forms, because both are in the field
+([Android 17 changes](https://developer.android.com/about/versions/17/behavior-changes-all)):
+
+- **Android 17 QPR2 (API 37.2) and later:** the reason is `REASON_MEMORY_LIMITER` (constant 17). If
+  `compileSdk` is below 37.2, compare with the number.
+- **API 37.0 and 37.1:** the reason is `REASON_OTHER` and the description contains
+  `MemoryLimiter:AnonSwap`. Match on the description, not on the reason alone — many other exits are also
+  `REASON_OTHER`.
+
+Crashlytics groups these kills, and field heap dumps for them were in early access in November 2026
+(`android signals heaps`). Reproduce on a device that imposes limits:
 
 ```bash
 adb shell am memory-limiter status                      # limits for visible / non-visible processes

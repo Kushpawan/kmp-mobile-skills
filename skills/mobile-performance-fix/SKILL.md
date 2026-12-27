@@ -187,7 +187,12 @@ Details, tools and code: [references/memory.md](references/memory.md). The KMP-s
   `kotlin.native.binary.enableSafepointSignposts=true`. Options: [references/ios.md](references/ios.md).
 - **Android 17 memory limiter:** Android 17 sets per-app memory limits based on device RAM. A
   killed session shows `ApplicationExitInfo` reason `REASON_OTHER` with `MemoryLimiter:AnonSwap`
-  in the description. Treat it as a leak or outlier to fix, not as noise.
+  in the description; from Android 17 QPR2 (API 37.2) the reason is `REASON_MEMORY_LIMITER`. Treat it as
+  a leak or outlier to fix, not as noise.
+- **Google Play limits from 15 Feb 2027:** 90th-percentile memory (anonymous RSS plus swap) and bitmap
+  memory in Android vitals. Example for an app on an 8 GB device: 2.25 GB in the foreground, 1.5 GB in
+  the background; bitmaps 200 MB in the background and 400 MB cached. They are not the platform
+  limiter's limits. Details: [references/android.md](references/android.md), section 6.
 - Android: the usual leaks — an `Activity` or `View` held by a ViewModel, a singleton, or a
   never-cancelled scope.
 
@@ -245,7 +250,7 @@ it** rather than keeping speculative churn. Then run the affected module's tests
 | iOS memory grows per visit to a screen | Kotlin↔Swift retain cycle or uncancelled collection | Allocations generations; Memory Graph |
 | iOS hitches every few seconds, no busy main thread | Kotlin/Native GC pauses | `enableSafepointSignposts` + os_signpost |
 | Android memory grows per visit | Leaked `Activity`/`View`/ViewModel | LeakCanary trace or heap dump diff |
-| Android 17 sessions killed, no crash | Memory limiter | `ApplicationExitInfo` with `MemoryLimiter:AnonSwap` |
+| Android 17 sessions killed, no crash | Memory limiter | `ApplicationExitInfo`: `REASON_MEMORY_LIMITER`, or `REASON_OTHER` with `MemoryLimiter:AnonSwap` before API 37.2 |
 | Killed in background (iOS) | High memory at suspension | `JetsamEvent` logs; Allocations |
 | Play vitals battery warning | Long-held partial wake lock | Wake lock tags with P90/P99 duration in vitals |
 
@@ -281,7 +286,7 @@ as directional, not as a result.
 | Reporting server-ack time as tap latency | A correct fix looks like no change | Record local-ack and server-ack separately |
 | Measuring with recomposition tracing on | Tracing adds overhead to every state read and write | Use it to find the cause; measure with it off |
 | Calling `androidx.tracing` from `commonMain` shared with iOS | Google Maven publishes Android and JVM artifacts only, so the iOS build fails | Trace from `androidMain` or an Android/JVM module; use `os_signpost` on iOS |
-| Running `android profiler leakcanary` | Not in the Android CLI help as of Dec 2026 | LeakCanary task in the Studio Profiler, or `android profiler heapdump` |
+| Running `android profiler leakcanary` with the Square library or an old CLI | It needs CLI 1.1.17205650+, API 29+ and Google's `com.android.tools.studio.leakcanary:leakcanary` 1.1.0+ in the app | Update the CLI and add that artifact, or use the LeakCanary task in the Studio Profiler |
 | Building new monitoring on MetricKit APIs Apple marked for deprecation | MetricKit is being rebuilt; old APIs will go | Check Apple's current MetricKit docs before adding code |
 | Profiling iOS on the Simulator | Mac CPU and memory are not a phone's | Profile on a device |
 | Keeping a change that did not move the number | Adds risk and churn with no benefit | Revert it and report "no gain" |
@@ -293,6 +298,7 @@ as directional, not as a result.
 - `mobile-bug-fix` — behaviour bugs found while profiling.
 - `mobile-platform-parity` — when one platform is slow and the other is not because behaviour differs.
 - [android/skills `profilers/android-profiler`](https://github.com/android/skills/tree/main/profilers/android-profiler) — recording and analysing Android traces, heap dumps, wake locks and PerfettoSQL.
+- [android/skills `performance/bitmap-memory-analyzer`](https://github.com/android/skills/tree/main/performance/bitmap-memory-analyzer) — measuring bitmap memory against the Google Play limits; Android only.
 - [android/skills `jetpack-compose/jetpack-compose-performance`](https://github.com/android/skills/tree/main/jetpack-compose/jetpack-compose-performance) — Compose stability, lazy layouts, phase deferral; Android-only Compose jank.
 - [android/skills `performance/anr-audit-and-fix`](https://github.com/android/skills/tree/main/performance/anr-audit-and-fix) — Android ANR audit and trace triage.
 - [android/skills `performance/r8-analyzer`](https://github.com/android/skills/tree/main/performance/r8-analyzer) — keep-rule cost and the R8 Configuration Analyzer.

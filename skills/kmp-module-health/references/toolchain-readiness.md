@@ -2,8 +2,8 @@
 
 Checked 2026-12-03 against the [AGP roadmap](https://developer.android.com/build/releases/gradle-plugin-roadmap),
 [What's new in Kotlin 2.5.0](https://kotlinlang.org/docs/whatsnew25.html) and the Compose
-November 2026 release notes. AGP 10 is announced for "late 2026" and was not released on that date;
-phrase findings as "when AGP 10 ships".
+November 2026 release notes. On 2026-12-27 the roadmap gave AGP 10 no date
+("to be determined because AGP 10.0 depends on Gradle 10"); phrase findings as "when AGP 10 ships".
 
 Set `M` to the module directory, as for the other checks. The skill's `scripts/module_scan.py`
 covers every signal below in one read-only pass and prints JSON (`findings[]` with `category`,

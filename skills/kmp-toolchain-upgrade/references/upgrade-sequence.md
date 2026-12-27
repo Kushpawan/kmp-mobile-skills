@@ -1,6 +1,6 @@
 # Ordered upgrade sequence and blockers
 
-**Checked: 2026-12-03.** The order below follows from the constraints in
+**Checked: 2026-12-27.** The order below follows from the constraints in
 [compatibility-matrix.md](compatibility-matrix.md) (the only file this one links to). Re-check the
 matrix first: one new release can reorder the steps.
 
@@ -25,7 +25,7 @@ Read each row as "the left side must be done before the right side".
 | Raise `languageVersion` / `apiVersion` above 2.1 | Kotlin 2.5.0 | 2.0 and 2.1 are unsupported |
 | Delete removed Compose compiler flags (`StrongSkipping`, `IntrinsicRemember`) | Kotlin 2.5.0 | Error since 2.4.0, removed in 2.5.0 |
 | JDK 17 for Gradle, the Kotlin daemon and CI | AGP 9.x, Gradle 9.x, Kotlin 2.5.0 | All three require it |
-| Gradle wrapper inside the target AGP's minimum and the target Kotlin's range | AGP bump | AGP 9.4/9.5 refuse Gradle below 9.6.0 |
+| Gradle wrapper inside the target AGP's minimum and the target Kotlin's range | AGP bump | AGP 9.4/9.5 refuse Gradle below 9.6.0; AGP 9.6 needs 9.9.3 |
 | Xcode 27 on every iOS developer Mac and CI runner (Apple silicon) | Kotlin 2.5.0 | 2.5.0 is paired with Xcode 27.0; Xcode 27 is Apple silicon only |
 | Confirm SKIE / KMP-NativeCoroutines / Koin Compiler Plugin support the target Kotlin | Kotlin bump | Compiler plugins are pinned to Kotlin versions; an unsupported one breaks the build |
 | Kotlin 2.4.0+ (2.4.20 for JS/Wasm) | CMP 1.13 | CMP 1.13 floor |
@@ -62,7 +62,8 @@ Skip any step the project already satisfies. One step per commit, build check af
 10. **Kotlin 2.5.0**, with: the Swift export DSL rewrite (if used), SKIE / NativeCoroutines / Koin
     plugin versions that name 2.5.0, and AGP kept at or below 9.4.1 unless the user accepts running
     outside Kotlin's fully supported range.
-11. **AGP 9.5.x** last, if wanted (outside Kotlin 2.5.0's fully supported range on 2026-12-03).
+11. **AGP 9.5.x** last, if wanted (outside Kotlin 2.5.0's fully supported range on 2026-12-27). AGP 9.6 also
+    needs Gradle 9.9.3, above that range.
 12. **AGP 10 readiness** (section 4) as a separate, optional task.
 
 ## 3. Step details
@@ -82,8 +83,8 @@ Skip any step the project already satisfies. One step per commit, build check af
 
 ## 4. AGP 10 readiness
 
-AGP 10 is announced for "late 2026" and was not released on 2026-12-03. Readiness means the
-project builds warning-free on the latest AGP 9.x with AGP 10 behaviour forced on:
+AGP 10 has no release date: Google says it "is to be determined because AGP 10.0 depends on Gradle
+10". Readiness means the project builds warning-free on the latest AGP 9.x with AGP 10 behaviour forced on:
 
 ```properties
 # gradle.properties — test AGP 10 behaviour on AGP 9.x
@@ -112,11 +113,11 @@ grep -rnE 'swiftExport|export \{|swift \{|cocoapods|swiftPMDependencies' --inclu
 
 | Found | Before bumping Kotlin |
 |---|---|
-| SKIE | Open the SKIE releases page. If no release names the target Kotlin, stop: stay on the current Kotlin, or plan the move to Swift export (a separate project; see `kmp-swiftui-interop`) |
-| KMP-NativeCoroutines | Pick the release (or `-kotlin-<version>` variant) built for the target Kotlin; a pre-release only is a reason to wait |
+| SKIE | Kotlin 2.5.0 needs SKIE 0.10.17 or later. For a newer Kotlin, check Maven Central and the SKIE repository. If no release names the target Kotlin, stop: stay on the current Kotlin, or plan the move to Swift export (a separate project; see `kmp-swiftui-interop`) |
+| KMP-NativeCoroutines | Kotlin 2.5.0 needs 1.0.8. Otherwise pick the release (or `-kotlin-<version>` variant) built for the target Kotlin; a pre-release only is a reason to wait |
 | `swiftExport {}` and Kotlin 2.5.0 target | Rewrite to `kotlin { export { swift { ... } } }`, `flattenPackage` to `rootPackage`, in the bump commit |
 | CocoaPods plugin | Unchanged by the bump, but Swift export does not work with it; moving to SwiftPM is a separate task |
-| Koin Compiler Plugin | Its README lists the verified Kotlin versions; outside them it warns. Check before the bump |
+| Koin Compiler Plugin | Kotlin 2.5.0 needs 1.3.0-Beta1 or later: 1.2.4 and older crash the compiler on a `@Module` class. If the team does not accept a beta, stay on Kotlin 2.4.x. For other versions, check the verified list in its release notes |
 
 ## 6. Partial goals
 

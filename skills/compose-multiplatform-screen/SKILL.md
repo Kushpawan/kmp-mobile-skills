@@ -254,8 +254,8 @@ Use `./gradlew :shared:tasks --all | grep -i test` if the task names differ. Als
 - Previews render. Optional headless check when Google's Android CLI is installed
   (`command -v android`): `android preview list` / `android preview render` render `@Preview`
   functions to PNG without a device. Not verified on Kotlin Multiplatform modules (shared module on the
-  Android-KMP plugin plus a separate `androidApp`); if it fails, use `android studio
-  render-compose-preview` with Android Studio open, or open the file in the IDE. Report NOT RUN if
+  Android-KMP plugin plus a separate `androidApp`); if it fails, open the file in the IDE. Do not use
+  `android studio render-compose-preview`: it is deprecated and will be removed. Report NOT RUN if
   neither is available.
 - Resize check: Android resizable emulator or split screen, and on iOS 27 a resized iPhone window
   (iPhone app on iPad or iPhone Mirroring). The layout switches at the size-class breakpoint and input

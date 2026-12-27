@@ -62,7 +62,8 @@ Contents
 | Kotlin 2.5: deprecation warning for `androidTarget` with `com.android.application` / `com.android.library`, on any AGP version including 8.x | Direct AGP integration is deprecated unconditionally from Kotlin 2.5.0 ([What's new in 2.5.0](https://kotlinlang.org/docs/whatsnew25.html)) | Not a failure yet unless warnings are errors. Same migration as above; rename `androidTarget` to `android` in library modules |
 | Kotlin 2.5: compiler errors for `macosX64`, `tvosX64` or `watchosX64`; `watchosArm32` deprecation is now an error | Kotlin 2.5.0 continues the removal of Intel Apple targets and drops 32-bit watchOS for Xcode 27 ([What's new in 2.5.0](https://kotlinlang.org/docs/whatsnew25.html)) | Remove those targets and any source sets or dependencies only they used. For a published library this drops artifacts consumers may use — ask first. `iosX64` is not in that list, but Compose Multiplatform 1.11+ and Room 3 already publish no `iosX64` |
 | KSP errors immediately after a Kotlin bump | KSP release not compatible with that Kotlin | Pick the KSP release that lists your Kotlin version in its [release notes](https://github.com/google/ksp/releases) |
-| iOS compile/link fails after a Kotlin bump; Android fine; stack mentions SKIE *(typical wording)* | SKIE supports a bounded Kotlin range and lags new Kotlin releases. On 3 Dec 2026 the latest SKIE, 0.10.16, adds Kotlin 2.4.21; no release lists Kotlin 2.5.0 | Upgrade SKIE to a release that supports the new Kotlin, or hold Kotlin back. Check the [SKIE releases](https://github.com/touchlab/SKIE/releases) before every Kotlin upgrade |
+| iOS compile/link fails after a Kotlin bump; Android fine; stack mentions SKIE *(typical wording)* | SKIE supports a bounded Kotlin range and lags new Kotlin releases. Kotlin 2.5.0 needs SKIE 0.10.17 or later; 0.10.16 stops at 2.4.21 | Upgrade SKIE to a release that supports the new Kotlin, or hold Kotlin back. Check [Maven Central](https://repo1.maven.org/maven2/co/touchlab/skie/gradle-plugin/maven-metadata.xml) before every Kotlin upgrade: 0.10.17 has no GitHub release |
+| `NoSuchMethodError` naming `IrUtilsKt.hasDefaultValue` while compiling Kotlin, after moving to Kotlin 2.5.0 | Koin Compiler Plugin 1.2.4 or older crashes on a `@Module` class ([1.3.0-Beta1 release notes](https://github.com/InsertKoinIO/koin-compiler-plugin/releases/tag/1.3.0-Beta1)) | Move the plugin to 1.3.0-Beta1 or later, or stay on Kotlin 2.4.x. On 27 Dec 2026 no stable plugin supported Kotlin 2.5.0, so ask before adding the beta |
 | Kotlin/Native failures after changing Xcode or Kotlin, on one machine or CI image only | Each Kotlin release supports one Xcode line: 2.5.0 → Xcode 27.0; 2.4.0–2.4.21 → 26.4; 2.3.x → 26.0 ([KMP compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html)) | Compare `xcodebuild -version` on every failing machine with the guide. Move Kotlin and Xcode together; tell the user rather than switching Xcode or `xcode-select` yourself |
 
 ## 5. Gradle configuration and configuration cache
@@ -149,8 +150,8 @@ These build green and fail on the device. They belong here because the fix is in
 ## 12. Android-KMP library plugin (AGP 9+) and AGP 10
 
 Sources: [Android-KMP plugin](https://developer.android.com/kotlin/multiplatform/plugin),
-[AGP roadmap](https://developer.android.com/build/releases/gradle-plugin-roadmap). AGP 10 is
-announced for late 2026; on 3 Dec 2026 the newest AGP on Google Maven is a 9.6.0 alpha.
+[AGP roadmap](https://developer.android.com/build/releases/gradle-plugin-roadmap). AGP 10 has
+no release date: Google says it "is to be determined because AGP 10.0 depends on Gradle 10".
 
 | Symptom | Cause | Fix |
 |---|---|---|

@@ -139,7 +139,7 @@ class ToolchainReportTest(unittest.TestCase):
         report = self.report("--xcode", "26.4", "--jdk", "17")
         self.assertEqual(report["summary"]["blocker"], 0, report["findings"])
         self.assertEqual(report["summary"]["warning"], 0, report["findings"])
-        self.assertEqual(report["rules_date"], "2026-12-03")
+        self.assertEqual(report["rules_date"], "2026-12-27")
 
     def test_should_flagEveryDecemberBlocker_when_jumpingStraightToKotlin25(self) -> None:
         self.project(DECEMBER_JUMP, "9.4.1", LEGACY_SHARED_BUILD)
@@ -189,6 +189,52 @@ class ToolchainReportTest(unittest.TestCase):
         self.project(DECEMBER_JUMP, "9.6.0", MODERN_SHARED_BUILD)
         self.write(".github/workflows/ci.yml", "jobs:\n  ios:\n    runs-on: xcode-27\n")
         self.assertNotIn("ci-xcode-27", self.ids(self.report()))
+
+    def bridging_ids(self, kotlin: str, tool: str, version: str, severity: str) -> set[str]:
+        """Findings of one severity for a Kotlin version plus one compiler-plugin pin (skie, nc or koin)."""
+        entry = {
+            "skie": '[plugins]\nskie = { id = "co.touchlab.skie", version = "%s" }\n',
+            "nc": '[plugins]\nnc = { id = "com.rickclephas.kmp.nativecoroutines", version = "%s" }\n',
+            "koin": '[plugins]\nkoin = { id = "io.insert-koin.compiler.plugin", version = "%s" }\n',
+        }[tool] % version
+        self.project(f'[versions]\nkotlin = "{kotlin}"\n\n{entry}', "9.6.0", MODERN_SHARED_BUILD)
+        return self.ids(self.report("--xcode", "27.0"), severity)
+
+    def test_should_notFlagSkie_when_releaseSupportsKotlin25(self) -> None:
+        for severity in toolchain_report.SEVERITIES:
+            found = self.bridging_ids("2.5.0", "skie", "0.10.17", severity)
+            self.assertFalse({i for i in found if i.startswith("skie")}, found)
+
+    def test_should_blockSkie_when_pinnedReleaseStopsBelowProjectKotlin(self) -> None:
+        for version in ("0.10.16", "0.10.9"):  # listed, and older than every listed release
+            self.assertIn("skie-kotlin", self.bridging_ids("2.5.0", "skie", version, "blocker"))
+
+    def test_should_reportSkieUnknownNotBlocked_when_releaseNewerThanTable(self) -> None:
+        self.assertNotIn("skie-kotlin", self.bridging_ids("2.5.20", "skie", "0.10.99", "blocker"))
+        self.assertIn("skie-unknown", self.bridging_ids("2.5.20", "skie", "0.10.99", "info"))
+
+    def test_should_notFlagNativeCoroutines_when_builtForKotlin25(self) -> None:
+        for severity in toolchain_report.SEVERITIES:
+            found = self.bridging_ids("2.5.0", "nc", "1.0.8", severity)
+            self.assertFalse({i for i in found if i.startswith("nativecoroutines")}, found)
+
+    def test_should_blockKoinPlugin_when_kotlin25AndPluginBelow13(self) -> None:
+        self.assertIn("koin-compiler-kotlin", self.bridging_ids("2.5.0", "koin", "1.2.4", "blocker"))
+
+    def test_should_notFlagKoinPlugin_when_versionVerifiedForKotlin(self) -> None:
+        for kotlin, plugin in (("2.5.0", "1.3.0-Beta1"), ("2.4.20", "1.2.4")):
+            for severity in toolchain_report.SEVERITIES:
+                self.assertNotIn("koin-compiler-kotlin", self.bridging_ids(kotlin, "koin", plugin, severity))
+
+    def test_should_warnKoinPlugin_when_kotlinNotInVerifiedList(self) -> None:
+        self.assertIn("koin-compiler-kotlin", self.bridging_ids("2.4.21", "koin", "1.2.4", "warning"))
+
+    def test_should_reportKoinPluginUnknown_when_releaseLineNotInTable(self) -> None:
+        self.assertIn("koin-compiler-unknown", self.bridging_ids("2.5.20", "koin", "1.4.0", "info"))
+
+    def test_should_blockGradle_when_belowAgp96Minimum(self) -> None:
+        self.project(ALIGNED.replace('agp = "9.3.1"', 'agp = "9.6.0"'), "9.8.1", MODERN_SHARED_BUILD)
+        self.assertIn("agp-gradle-min", self.ids(self.report("--xcode", "26.4"), "blocker"))
 
     def test_should_parseJavaMajor_when_givenVersionOutput(self) -> None:
         parse = toolchain_report.parse_java_major

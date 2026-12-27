@@ -33,8 +33,9 @@ logout wipes everything the session left behind.
   skill covers small values.
 - A full security review of the app — **mobile-security-review**.
 - Where the token is *used* (bearer auth, refresh) — **kmp-data-layer**.
-- Signing users back in silently after an Android device restore — Google's `restore-credentials`
-  skill (Credential Manager restore keys); this skill makes sure the old ciphertext is not restored.
+- Implementing silent sign-in after an Android device restore — Google's `restore-credentials` skill
+  (Credential Manager restore keys). This skill covers what it means for shared code: scope, the
+  interface and logout (step 7).
 
 ## Step 0 — Read the project first
 
@@ -209,6 +210,36 @@ block logout with a warning or discard explicitly; never lose them silently.
   (`dataExtractionRules` on API 31+, `fullBackupContent` below) — rules in
   [references/android-keystore.md](references/android-keystore.md).
 
+**Sign-in restore on a new Android device.** From April 2027, Google Play requires apps with optional or
+mandatory sign-in to restore it on a new phone or tablet
+([Zero-Tap Sign-In](https://support.google.com/googleplay/android-developer/answer/17492799)). Games and permanently private or enterprise device-management apps are out
+of scope; regulated apps such as finance or health may be eligible for an exemption. This does not change
+the backup rule above: never restore the old tokens. The app signs in again with a **restore
+credential**, a separate key that Credential Manager keeps.
+
+- Shared code sees a small interface (create after sign-in, sign in on a new device, clear). The
+  Android implementation calls `androidx.credentials` 1.5.0+ on Android 9+ with Google Play services; on
+  iOS bind a no-op, because this is a Play rule. The server must verify restore keys. Implement it with
+  Google's [`restore-credentials`](https://github.com/android/skills/tree/main/identity/restore-credentials) skill.
+- **Register a cleaner for it.** The system does not delete the restore credential on sign-out, and a
+  default `ClearCredentialStateRequest()` leaves it in place, so the next device would sign the user back
+  in. Clear both:
+
+```kotlin
+// androidMain — core/session/RestoreCredentialCleaner.kt
+class RestoreCredentialCleaner(private val credentialManager: CredentialManager) : SessionDataCleaner {
+    override val name = "restore credential"
+
+    override suspend fun clearSessionData() {
+        // First, so that a failure of the second call cannot leave the restore key behind.
+        credentialManager.clearCredentialState(
+            ClearCredentialStateRequest(ClearCredentialStateRequest.TYPE_CLEAR_RESTORE_CREDENTIAL),
+        )
+        credentialManager.clearCredentialState(ClearCredentialStateRequest())
+    }
+}
+```
+
 ### 8. Migrate secrets out of plain storage
 
 1. Read the old value.
@@ -292,7 +323,8 @@ Manual checks on both platforms — each one a separate line in the report:
 2. Sign out, relaunch: signed out, and no user data visible offline.
 3. iOS: sign in, delete the app, reinstall: signed out.
 4. iOS: sign in, reboot, start background work before unlocking: no forced sign-out after unlock.
-5. Android: back up and restore to another device (or `adb shell bmgr`): the app starts signed out, without crashing.
+5. Android: back up and restore to another device (or `adb shell bmgr`): the app starts signed out, or signs in again through a restore credential if the app has one, without crashing.
+6. Android with a restore credential: sign out, then restore to another device: the app stays signed out.
 
 ## Common mistakes
 
@@ -308,6 +340,7 @@ Manual checks on both platforms — each one a separate line in the report:
 | Secure DataStore file included in Android backup | Restore on a new device yields ciphertext without a key | Exclusion rules |
 | `data class` holding tokens, logged by accident | `toString()` prints the secrets | Override `toString()` |
 | Logout only deletes the tokens | Cached user data, scheduled jobs and the HTTP client's cached token survive | Cleaner registry |
+| Restore credential not cleared on logout | The next Android device signs the user back in | Cleaner with `TYPE_CLEAR_RESTORE_CREDENTIAL` |
 | `SecItemAdd` without update-first | `errSecDuplicateItem` (-25299) on the second write | Update, then add on `errSecItemNotFound` |
 | `CFBridgingRetain` without a matching release | Secret bytes leak for the process lifetime | Release every bridged value (reference shows the pattern) |
 | New code on `EncryptedSharedPreferences` | Deprecated; no further fixes | Keystore + DataStore |
