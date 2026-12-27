@@ -1,6 +1,8 @@
 # KMP toolchain compatibility matrix
 
-**Checked: 2026-12-03.** Re-check before you rely on any cell: this changes monthly. The official
+**Checked: 2026-12-27** for Kotlin, Gradle, Xcode, KSP, AGP 9.5 and 9.6, SKIE, KMP-NativeCoroutines,
+Koin and the `xcode-27` image; the other cells were checked on 2026-12-03. Re-check before you rely
+on any cell: this changes monthly. The official
 pages linked under each table are the source of truth; this file is a dated snapshot of them. A cell
 that says **check** could not be confirmed from a primary source on that date.
 
@@ -33,6 +35,10 @@ that says **check** could not be confirmed from a primary source on that date.
   ([What's new in Kotlin 2.5.0](https://kotlinlang.org/docs/whatsnew25.html)).
 - Xcode 27 "is now Apple silicon only" ([Apple Newsroom, 8 Jun 2026](https://www.apple.com/newsroom/2026/06/apple-aids-app-development-with-new-intelligence-frameworks-and-advanced-tools/)).
   Moving to Kotlin 2.5 therefore also moves every iOS developer Mac and iOS CI runner to Apple silicon.
+- **Deadline:** from April 2027, App Store uploads must be built with the iOS 27 SDK
+  ([Apple](https://developer.apple.com/app-store/submitting/)), which means Xcode 27. Kotlin 2.5.0 is
+  the first version paired with it, so plan the Kotlin 2.5 move before then. The guide names Xcode 27.0
+  only; later 27.x versions are not listed.
 
 ## 2. Kotlin, Gradle and AGP
 
@@ -51,9 +57,9 @@ encounter deprecation warnings or some new features might not work". The minimum
 - Source: [Configure a Gradle project, KGP compatibility table](https://kotlinlang.org/docs/gradle-configure-project.html)
   and the same columns in the [KMP compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html).
 - Kotlin 2.5.0 raised the minimum AGP to 8.8.2 ([whatsnew25](https://kotlinlang.org/docs/whatsnew25.html)).
-- **Gap on 2026-12-03:** AGP 9.5.x (latest stable) is above Kotlin 2.5.0's fully supported AGP 9.4.1.
+- **Gap on 2026-12-27:** AGP 9.5.x (latest stable) is above Kotlin 2.5.0's fully supported AGP 9.4.1.
   AGP 9.4.1 + Kotlin 2.5.0 is the newest pair that is inside both ranges.
-- The current Gradle release is 9.9.3 ([services.gradle.org/versions/current](https://services.gradle.org/versions/current)),
+- The current Gradle release is 9.9.4 ([services.gradle.org/versions/current](https://services.gradle.org/versions/current)),
   above Kotlin 2.5.0's fully supported 9.8.1.
 
 ## 3. Kotlin 2.5.0 breaking items
@@ -76,20 +82,25 @@ dropped it (sections 5 and 8). The exact Kotlin deprecation level for `iosX64` i
 
 | AGP | Minimum Gradle | JDK | Maximum API level |
 |---|---|---|---|
+| 9.6 (release candidate, 9.6.0-rc01) | 9.9.3 | 17 | 37 |
 | 9.5 (latest stable patch 9.5.3) | 9.6.0 | 17 | 37 |
 | 9.4 | 9.6.0 | 17 | 37 |
 | 9.3 | 9.5.0 | 17 | 37 |
 | 9.2 | 9.4.1 | 17 | 37.0 |
 
-- Sources: [AGP 9.5 release notes](https://developer.android.com/build/releases/gradle-plugin),
+- Sources: [AGP 9.6 release notes](https://developer.android.com/build/releases/agp-9-6-0-release-notes),
+  [AGP 9.5](https://developer.android.com/build/releases/gradle-plugin),
   [AGP 9.4](https://developer.android.com/build/releases/agp-9-4-0-release-notes),
   [AGP 9.3](https://developer.android.com/build/releases/agp-9-3-0-release-notes),
   [AGP 9.2](https://developer.android.com/build/releases/agp-9-2-0-release-notes).
+- **AGP 9.6 conflicts with Kotlin 2.5.0's range:** it needs Gradle 9.9.3, above the fully supported
+  9.8.1, although AGP 9.6 itself defaults to Kotlin Gradle plugin 2.5.0 (minimum 2.2.10). Treat the pair
+  as untested until the Kotlin table lists it.
 - Gradle itself needs a JVM between 17 and 27 ([Gradle compatibility matrix](https://docs.gradle.org/current/userguide/compatibility.html)).
 - AGP 9.2 states its maximum as "37.0" while 9.3+ state "37". Whether 9.2 accepts `compileSdk` 37.1: **check**.
   Prefer AGP 9.3+ for 37.1.
-- **AGP 10.0** is scheduled for "late 2026" and was **not released** on 2026-12-03 (9.6 is the
-  preview line). It removes the `android.newDsl` and `android.builtInKotlin` opt-outs, the legacy
+- **AGP 10.0** has no date. Google says its timeline, previews included, "is to be determined because
+  AGP 10.0 depends on Gradle 10". It removes the `android.newDsl` and `android.builtInKotlin` opt-outs, the legacy
   variant API (`applicationVariants`, `libraryVariants`, `variantFilter`), eager
   `buildConfigField()`/`resValue()`, and SDK accessors such as `sdkDirectory`. Plugins on legacy
   extension types fail with `ClassCastException: ... cannot be cast to class BaseExtension`
@@ -123,21 +134,24 @@ dropped it (sections 5 and 8). The exact Kotlin deprecation level for `iosX64` i
 
 - Source: [KSP README, "Compatibility and Minimum Requirements"](https://github.com/google/ksp/blob/main/README.md)
   and [KSP releases](https://github.com/google/ksp/releases).
-- Latest: 2.3.14 (13 Nov 2026). 2.3.13 carries a known regression for concurrent KSP executions; skip it.
+- Latest: 2.3.16. 2.3.13 carries a known regression for concurrent KSP executions; skip it.
 - Google's `agp-9-upgrade` skill asks for KSP 2.3.6 or newer on AGP 9.
 
 ## 7. Swift bridging: SKIE, KMP-NativeCoroutines, Swift export
 
 | Tool | Latest | Newest Kotlin supported | Kotlin 2.5.0 |
 |---|---|---|---|
-| SKIE | 0.10.16 | 2.4.21 (0.10.15 added 2.4.20) | **check**: no SKIE release names 2.5.0 on 2026-12-03 |
-| KMP-NativeCoroutines | 1.0.7 | 2.4.21 (built with it; also bumps minimum platform versions for Xcode 27) | Pre-release `1.0.7-kotlin-2.5.0-RC` only; a 2.5.0 build: **check** |
+| SKIE | 0.10.17 (15 Dec 2026) | 2.5.0 (0.10.16: 2.4.21; 0.10.15: 2.4.20) | Supported from 0.10.17 |
+| KMP-NativeCoroutines | 1.0.8 | 2.5.0 (1.0.7: 2.4.21) | Supported from 1.0.8 |
 | Swift export | ships with Kotlin | — | Beta in 2.5.0, new `export { swift {} }` DSL |
 
-- Sources: [SKIE releases](https://github.com/touchlab/SKIE/releases),
-  [SKIE changelog 0.10.16](https://skie.touchlab.co/changelog/0.10.16),
+- Sources: [SKIE on Maven Central](https://repo1.maven.org/maven2/co/touchlab/skie/gradle-plugin/maven-metadata.xml),
+  [SKIE pull request 215, Kotlin 2.5.0 support](https://github.com/touchlab/SKIE/pull/215),
   [KMP-NativeCoroutines releases](https://github.com/rickclephas/KMP-NativeCoroutines/releases),
   [whatsnew25](https://kotlinlang.org/docs/whatsnew25.html).
+- SKIE 0.10.17 is on Maven Central, but on 2026-12-27 it had no GitHub release or changelog page. Check
+  Maven Central for new versions, not only GitHub. The pull request lists test suites its author did
+  not run, so build and test the iOS app after the bump.
 - SKIE is a compiler plugin tied to exact Kotlin versions: an unsupported Kotlin fails the iOS build.
   KMP-NativeCoroutines publishes `-kotlin-<version>` variants for Kotlin versions other than its
   default; the variant must match the project's Kotlin.
@@ -149,7 +163,8 @@ dropped it (sections 5 and 8). The exact Kotlin deprecation level for `iosX64` i
 | Room 3.0.x (3.0.0 on 1 Jul 2026; 3.0.3 latest stable) | New `androidx.room3` group; KSP required; a `SQLiteDriver` required. Publishes `iosarm64` and `iossimulatorarm64` but **no `iosx64`** artifact (Room 2.x does). Kotlin floor for 3.0.x: **check** | [Room3 release notes](https://developer.android.com/jetpack/androidx/releases/room3); [Google Maven room3 index](https://dl.google.com/android/maven2/androidx/room3/group-index.xml) |
 | Room 3.1.0-alpha | alpha03 requires kotlinc 2.2; alpha04 removes `watchosArm32` | [Room3 release notes](https://developer.android.com/jetpack/androidx/releases/room3) |
 | Koin skills baseline | Kotlin 2.3.20+, Koin 4.2.2+, Koin Compiler Plugin 1.2.3+ | [koin-skills README](https://github.com/InsertKoinIO/koin-skills/blob/main/README.md) |
-| Koin Compiler Plugin 1.2.x | Verified on Kotlin 2.3.20, 2.4.0, 2.4.10, 2.4.20; others compile with a warning. Kotlin 2.5.0: **check** | [koin-compiler-plugin README](https://github.com/InsertKoinIO/koin-compiler-plugin/blob/main/README.md) |
+| Koin Compiler Plugin 1.2.x (latest stable 1.2.4) | Verified on Kotlin 2.3.20, 2.4.0, 2.4.10, 2.4.20. **Breaks on 2.5.0**: a `@Module` class crashes the compiler with `NoSuchMethodError: IrUtilsKt.hasDefaultValue` | [Releases](https://github.com/InsertKoinIO/koin-compiler-plugin/releases) |
+| Koin Compiler Plugin 1.3.0-Beta1 | Adds Kotlin 2.4.21 and 2.5.0. It is a beta; no stable release supported 2.5.0 on 2026-12-27 | [Release notes](https://github.com/InsertKoinIO/koin-compiler-plugin/releases/tag/1.3.0-Beta1) |
 
 ## 9. CI runner images
 
@@ -157,7 +172,7 @@ GitHub-hosted, from [actions/runner-images](https://github.com/actions/runner-im
 
 | Label | Arch | Xcode installed |
 |---|---|---|
-| `xcode-27` (or `xcode-27-xlarge`), macOS 27 | arm64 | 27.0, 27.1 (default), 27.2 |
+| `xcode-27` (or `xcode-27-xlarge`), macOS 27 | arm64 | 27.0, 27.1 (default), 27.2, 27.3 release candidate |
 | `macos-26`, `macos-latest` | arm64 | 26.0.1 to 26.6 (default 26.6) |
 | `macos-15` | arm64 | Up to 26.3: no 26.4, so not even Kotlin 2.4.x's pair |
 | `macos-26-intel`, `macos-15-intel` | x64 | Cannot run Xcode 27 |
@@ -173,9 +188,7 @@ the image default. Other CI systems: read their image documentation.
 
 Re-check these before acting on them:
 
-- SKIE support for Kotlin 2.5.0.
-- A KMP-NativeCoroutines build for Kotlin 2.5.0 final.
-- Koin Compiler Plugin on Kotlin 2.5.0.
+- A stable Koin Compiler Plugin for Kotlin 2.5.0 (1.3.0 was in beta).
 - Room 3.0.x minimum Kotlin.
 - CMP 1.12.x Kotlin and `compileSdk` floors.
 - The deprecation level of `iosX64` in Kotlin 2.5.0.

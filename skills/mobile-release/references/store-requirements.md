@@ -1,6 +1,8 @@
-# Store requirements (checked 2026-12-03)
+# Store requirements (checked 2026-12-27)
 
-Every date below was read from the linked primary source on **2026-12-03**. Store rules change
+The rows dated 2027 (except 16 KB pages, developer verification and content descriptors) and Apple's
+SDK and deployment rows were read from the linked primary source on **2026-12-27**; the other rows on
+2026-12-03. Store rules change
 several times a year. Before you rely on a row, open its source and compare the date. If the source
 now says something different, the source wins: tell the user what changed.
 
@@ -18,7 +20,45 @@ Contents
 |---|---|---|---|
 | Target API level | 31 Aug 2026 | New apps and app updates must target Android 16 (API 36) or higher. Wear OS and Android Automotive OS: API 35+. Android TV and Android XR: API 34+. Existing apps must target API 35+ to stay available to new users on newer Android versions; an extension to 1 Nov 2026 was available | [Target API requirement](https://developer.android.com/google/play/requirements/target-sdk), [Play Console Help](https://support.google.com/googleplay/android-developer/answer/11926878) |
 | 16 KB memory page size | Enforced for updates from **1 Feb 2027** | Apps targeting API 35+ must support 16 KB pages on 64-bit devices. From 1 Feb 2027, an update that does not support them cannot be released | [16 KB page sizes](https://developer.android.com/guide/practices/page-sizes) |
+| Memory and bitmap usage | From **15 Feb 2027** | 90th-percentile memory in Android vitals must stay under the thresholds below. Phones and tablets only. "Exceeding these thresholds may affect your app's visibility and publishing capabilities on Google Play" | [Play Console Help](https://support.google.com/googleplay/android-developer/answer/18852573) |
+| DEX code optimization | From **15 Feb 2027** | Apps with 10 MB or more of uncompressed DEX (games: 50 MB) need at least 25% in each of optimization, shrinking and obfuscation. All form factors | [Play Console Help](https://support.google.com/googleplay/android-developer/answer/18852573), [code optimization vital](https://developer.android.com/google/play/vitals/code-optimization) |
+| Zero-Tap Sign-In | From **April 2027** (the Android 18 page says 1 April) | Apps with optional or mandatory sign-in must restore it on a new phone or tablet. Out of scope: games, permanently private and enterprise device-management apps. Apps that had Block Store sign-in restore in production by 30 Sep 2026 comply. Regulated apps (finance, health) may be eligible for an exemption | [Play Console Help](https://support.google.com/googleplay/android-developer/answer/17492799), [Android 18 changes](https://developer.android.com/about/versions/18/features-and-changes) |
 | Android developer verification | 30 Sep 2026 in Brazil, Indonesia, Singapore and Thailand; globally in 2027 | Certified devices in those countries block installs of apps from unverified developers, starting with participating stores. Play developers are verified through Play Console; other channels use the Android Developer Console. Users can still install unverified apps with ADB or an "advanced flow" | [Android Developers Blog](https://android-developers.googleblog.com/2026/03/android-developer-verification-rolling-out-to-all-developers.html), [Android Developer Console Help](https://support.google.com/android-developer-console/answer/16561738) |
+
+More dated policy changes, such as the contacts and call-log rules of 27 Jan 2027, are in Google's
+[policy deadlines table](https://support.google.com/googleplay/android-developer/table/12921780). Check
+it when the app uses a permission or API it names.
+
+### Memory, bitmap and DEX thresholds
+
+Memory is anonymous RSS plus swap, measured as the daily 90th percentile over a rolling 7 days. Limits
+for **apps** ([source](https://support.google.com/googleplay/android-developer/answer/18852573); games have higher memory limits there):
+
+| Device RAM | Foreground | User-perceived services | Background |
+|---|---|---|---|
+| 4 GB | 2 GB | 1 GB | 1 GB |
+| 6 GB | 2.25 GB | 1.25 GB | 1.25 GB |
+| 8 GB | 2.25 GB | 1.5 GB | 1.5 GB |
+| 12 GB | 3.25 GB | 1.75 GB | 1.75 GB |
+| 16 GB | 4.25 GB | 2 GB | 2 GB |
+
+Bitmap limits, apps and games: 200 MB in user-perceived services, 200 MB in the background, 400 MB when
+cached. There is no foreground bitmap limit.
+
+- Memory: read the values in Play Console → Android vitals. One local measurement is not a 90th
+  percentile. To reduce memory, use `mobile-performance-fix`.
+- DEX: run `android analyze <app>.aab`. Google says its percentages match Android vitals, while R8
+  Configuration Analyzer scores can differ. Shared Kotlin code counts, because it compiles into the same
+  DEX. To improve the score, use Google's `r8-analyzer`.
+- AGP 8.10.x, 8.11.0–8.11.1 and 8.12.0–8.12.2 can write wrong R8 statistics for large apps. After
+  moving to a fixed AGP, run `android analyze` before the release: a hidden problem can appear.
+
+### Zero-Tap Sign-In for a KMP app
+
+It is Android-only work behind a shared interface, plus server support for restore keys. Scope and the
+logout rule are in `kmp-secure-storage`; the implementation is in Google's
+[`restore-credentials`](https://github.com/android/skills/tree/main/identity/restore-credentials) skill.
+Whether an exemption applies is the account owner's decision, in Play Console.
 
 ### 16 KB checks for a KMP app
 
@@ -64,6 +104,8 @@ yearly pattern it would be around late August 2027, but that is a guess, not a r
 |---|---|---|---|
 | Xcode and SDK | 28 Apr 2026 | Uploads must be built with Xcode 26 or later using the iOS 26 (or iPadOS, tvOS, visionOS, watchOS 26) SDK | [Upcoming requirements](https://developer.apple.com/news/upcoming-requirements/) |
 | Minimum deployment target | 9 Sep 2026 | "iOS and iPadOS apps uploaded to App Store Connect must target iOS 13 or later" | [Upcoming requirements](https://developer.apple.com/news/upcoming-requirements/) |
+| Xcode and SDK, next step | From **April 2027** (no day given) | "iOS and iPadOS apps must be built with the iOS & iPadOS 27 SDK or later, and target iOS 15 or later" | [Submitting apps](https://developer.apple.com/app-store/submitting/), [Apple news, 9 Sep 2026](https://developer.apple.com/news?id=k1mtkt1k) (SDK only) |
+| iPhone Duo screenshots | From **April 2027** | "Screenshots will be required for any app using the iOS 27.1 SDK or later." Outer display 1398 × 2034, inner display 2007 × 2853 pixels, or the landscape equivalents. Submitting them also adds a badge to the product page | [Screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) |
 | Age ratings | Answers required since 31 Jan 2026 | New tiers 13+, 16+ and 18+ join 4+ and 9+. Answer the updated questionnaire for each app in App Store Connect → App Information | [Upcoming requirements](https://developer.apple.com/news/upcoming-requirements/), [Updated age ratings](https://developer.apple.com/news/?id=ks775ehf) |
 | Social media questions | Required for submissions since September 2026 | The questionnaire asks whether the app redistributes, amplifies or lets users interact with user-generated content in a feed. It drives the Social Media content descriptor and iOS 27 Time Allowances | [Social media questions](https://developer.apple.com/news/?id=tlur8uvi) |
 | New content descriptors | From 16 Nov 2026; every app by **12 Jan 2027** | Declare "Shared Location" and "Dating and Relationships" when you submit an update or edit the questionnaire. Dating and Relationships means a minimum rating of 18+ | [New content descriptors](https://developer.apple.com/news/?id=yxkh08us) |
@@ -72,18 +114,19 @@ yearly pattern it would be around late August 2027, but that is a guess, not a r
 
 KMP notes:
 
-- Kotlin 2.5.0 pairs with Xcode 27.0, and Kotlin 2.4.x with Xcode 26.4. Both meet the Xcode 26 rule.
-  Release CI must run a matching Xcode on Apple-silicon runners.
+- **The April 2027 rows are not on Apple's "Upcoming requirements" page** (2026-12-27). Open the
+  submission page as well.
+- Kotlin 2.5.0 pairs with Xcode 27.0, and Kotlin 2.4.x with Xcode 26.4. Both meet the Xcode 26 rule, but
+  only Kotlin 2.5.0 is paired with an Xcode that meets the April 2027 rule. Plan that upgrade with
+  `kmp-toolchain-upgrade`. Release CI must run a matching Xcode on Apple-silicon runners.
 - Kotlin/Native's default minimum iOS is 15.0 since Kotlin 2.4.0, and Compose Multiplatform 1.11+
-  needs iOS 14. Both are above Apple's iOS 13 floor, so the floor rarely bites a KMP app.
+  needs iOS 14. Both are above today's iOS 13 floor. For April 2027, raise any
+  `IPHONEOS_DEPLOYMENT_TARGET` of 13 or 14 to 15, including extensions.
 - An app with an unanswered age-rating questionnaire or missing content descriptors cannot submit
   an update. Answering is a store-account action: ask the user to do it in App Store Connect.
 
 ## 4. Expected but not announced
 
-- **Xcode 27 / iOS 27 SDK upload minimum.** Apple has raised the SDK minimum each spring (Xcode 26 on
-  28 Apr 2026). A similar Xcode 27 rule in spring 2027 is likely, but on 2026-12-03 Apple's
-  upcoming-requirements page shows no date. Say "expected, not announced" and check the page.
 - **Play target API 37.** See section 2.
 - **Accessibility Nutrition Labels becoming mandatory.** No date.
 

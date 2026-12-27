@@ -18,12 +18,15 @@ assume an Android-only Gradle project.
 | Compose performance (`jetpack-compose-performance`) | **Yes, mostly** | Stability, recomposition and lazy-list rules apply to Compose Multiplatform too. Tooling it names (Layout Inspector, Macrobenchmark, Baseline Profiles) is Android-only. |
 | Adaptive layouts (`adaptive`) | Partly | Window size class concepts transfer; the Material 3 adaptive artifacts it uses may differ in Compose Multiplatform. Check for the multiplatform artifact first. |
 | AGP 9 upgrade (`agp-9-upgrade`) | **No** | Written for Android-only projects. For KMP use the AGP 9 migration skill in [Kotlin/kotlin-agent-skills](https://github.com/Kotlin/kotlin-agent-skills), which covers the `com.android.kotlin.multiplatform.library` plugin. |
-| Navigation 3 (`navigation-3`), navigation-event | Android host only | Uses Android-only artifacts and often Hilt. For shared navigation use `compose-multiplatform-navigation` from this repo. |
+| Navigation 3 (`navigation-3`), navigation-event | Android host only | Written for an Android app: Parcelable keys, Activity deep links, Hilt or Koin recipes. For shared navigation use `compose-multiplatform-navigation` from this repo. |
 | Edge-to-edge (`edge-to-edge`) | Android host only | Activity and window insets setup. Insets *handling* inside shared Compose UI is fine. |
 | XML → Compose migration | Android host only | Useful as step 1 of an Android-to-KMP migration (see `android-to-kmp-migration`). |
 | Theming / styles | Android host only | Android theme attributes and XML styles. Shared theming belongs in your Compose Multiplatform theme. |
 | ANR audit and fix (`anr-audit-and-fix`) | Yes, for the Android side | ANRs are Android-only; the fixes (move work off the main thread) usually land in shared code. Pair it with `kmp-crash-triage`. |
 | Profiler (`android-profiler`), R8 analyzer | Yes, for the Android build | Measures and shrinks the Android app, including shared code compiled for Android. iOS needs Instruments (see `mobile-performance-fix`). |
+| Material 2 → 3 (`compose-m2-to-m3-migration`) | Partly | The component and theme mapping applies to shared Compose code. Its Gradle steps use `androidx.*` coordinates and the Compose BOM; use the `org.jetbrains.compose.material3` artifact instead, and check iOS too. |
+| Bitmap memory (`bitmap-memory-analyzer`) | Yes, for the Android side | Measures the Android app over adb. Fixes to image-loader settings often land in shared code. Pair it with `mobile-performance-fix`. |
+| Sign-in restore (`restore-credentials`) | Android host only | Call it from `androidMain` behind a shared interface. `kmp-secure-storage` covers the logout step. |
 | Intent / permission security | Android host only | Pair with `mobile-security-review`, which also covers iOS. |
 | Testing setup (`testing-setup`) | Partly | Android instrumented and Robolectric tests. Shared logic tests belong in `commonTest` (see `kmp-testing-patterns`). |
 | CameraX, Media3, Wear, TV, Cars, XR, Play Billing, ML Kit, Glance | Android host only | Platform features; expose them to shared code through an interface (see `kmp-expect-actual`). |
@@ -33,7 +36,9 @@ assume an Android-only Gradle project.
 [Kotlin/kotlin-agent-skills](https://github.com/Kotlin/kotlin-agent-skills) is JetBrains' official
 pack and is written with KMP in mind. Its AGP 9 migration, CocoaPods-to-SPM migration and Kotlin/Native
 build performance skills complement `kmp-feature-module`, `kmp-xcframework-distribution` and
-`kmp-build-failure-triage` here.
+`kmp-build-failure-triage` here. Use its `kotlin-native-swift-export-migration` skill to move a whole
+project to Swift export; use `kmp-swiftui-interop` here to choose a bridge, stay on Objective-C export, or
+observe Kotlin state from SwiftUI.
 
 ## InsertKoinIO/koin-skills
 

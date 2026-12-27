@@ -165,6 +165,7 @@ that must be removed later (a disabled cache, a pinned version, a suppressed che
 | Kotlin 2.5: errors for `macosX64`, `tvosX64`, `watchosX64` or `watchosArm32` | Those targets are no longer supported; remove them (ask first for a published library) |
 | `Undefined symbols … _kfun:platform.darwin.NSObject#objc:…-impl` on a debug static framework | KT-90589, a Kotlin 2.5.0-Beta2 regression fixed in 2.5.0-RC; move to 2.5.0 final |
 | Kotlin 2.5 compile error about the JDK the compiler runs on | The compiler needs JDK 17; run Gradle on JDK 17+ |
+| `NoSuchMethodError` naming `IrUtilsKt.hasDefaultValue` after moving to Kotlin 2.5.0 | Koin Compiler Plugin 1.2.4 or older on a `@Module` class. Move it to 1.3.0-Beta1 or later (a beta: ask first), or stay on Kotlin 2.4.x |
 | `[KOIN-D001]` or another `[KOIN-…]` code | Koin compiler plugin graph check — `kmp-koin-di`, then `koin-diagnose` |
 | iOS build broke right after a Kotlin or Xcode change; Android fine | SKIE / KSP / Compose Multiplatform do not support that Kotlin yet, or Xcode does not match it (2.5.0 → Xcode 27.0; 2.4.x → 26.4) |
 | Run script: `JAVA_HOME is not set` / wrong Java version | Xcode does not load your shell profile |

@@ -13,6 +13,41 @@ skill is a patch release, and renaming or removing a skill is a major release.
   with Calf, plus its file, camera, share, WebView and permission APIs. Includes a table that matches
   the Calf version to the project's Compose version, and marks the APIs that exist only in 1.0.0.
 
+## [0.2.1] - 2026-12-27
+
+Corrections only: advice that was wrong or out of date by 27 December 2026. No new skills.
+
+### Fixed
+
+- `kmp-toolchain-upgrade`: `toolchain_report.py` no longer reports SKIE as a blocker on Kotlin 2.5.0
+  when the project uses SKIE 0.10.17, and knows KMP-NativeCoroutines 1.0.8. A version that is missing
+  from its table is reported as unknown, never as blocked. The Koin Compiler Plugin 1.2.4 and older is
+  now a blocker on Kotlin 2.5.0. Adds AGP 9.6 (Gradle 9.9.3) and removes the "late 2026" date for AGP 10,
+  which has no date.
+- `kmp-koin-di`: said a newer Kotlin "only warns". On Kotlin 2.5.0 the Koin Compiler Plugin needs
+  1.3.0-Beta1 or later; older versions crash the compiler on a `@Module` class.
+- `kmp-swiftui-interop`: said no SKIE release supports Kotlin 2.5.0. SKIE 0.10.17 and
+  KMP-NativeCoroutines 1.0.8 do. Full migrations to Swift export now go to the JetBrains skill.
+- `mobile-release`: said Apple's next SDK minimum was not announced. From April 2027, uploads need the
+  iOS 27 SDK and an iOS 15 deployment target, and apps built with the iOS 27.1 SDK or later need iPhone
+  Duo screenshots. Adds the Google Play memory, bitmap and DEX thresholds (15 February 2027) and the
+  Zero-Tap Sign-In rule (April 2027).
+- `kmp-secure-storage`: covers sign-in restore on a new Android device, and clearing the restore
+  credential on logout.
+- `mobile-performance-fix`: `android profiler leakcanary` exists now. Adds the Google Play memory and
+  bitmap limits.
+- `mobile-performance-fix` and `kmp-crash-triage`: memory-limiter kills report `REASON_MEMORY_LIMITER`
+  from API 37.2, and `REASON_OTHER` before it.
+- `kmp-build-failure-triage`: adds the Koin Compiler Plugin crash on Kotlin 2.5.0; corrects the SKIE and
+  AGP 10 entries. `kmp-module-health`: corrects the AGP 10 entry.
+- `compose-multiplatform-screen` and `figma-to-mobile-ui`: no longer suggest the deprecated
+  `android studio render-compose-preview`.
+- `kmp-crash-triage`: Axiom's `xcsym` tool is now `axsym`; fixes the name and the dead link.
+- `kmp-ci-github-actions`: `kmp-dependency-security` is no longer described as planned; Xcode 27.3 is on
+  the `xcode-27` image.
+- `docs/companions.json` and `docs/using-with-other-skill-packs.md`: updated for the new Google and
+  JetBrains skills.
+
 ## [0.2.0] - 2026-12-04
 
 ### Added

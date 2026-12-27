@@ -33,7 +33,9 @@ Recommend; never upgrade something the user did not ask for.
   [`kotlin-tooling-agp9-migration`](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-agp9-migration).
   This skill decides *when* that migration happens in the sequence.
 - A pure Android project with no KMP: Google [`agp-9-upgrade`](https://github.com/android/skills/tree/main/build-system/agp/agp-9-upgrade).
-- Moving from SKIE to Swift export, or rewriting Swift call sites: `kmp-swiftui-interop`.
+- Moving from SKIE to Swift export: JetBrains
+  [`kotlin-native-swift-export-migration`](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-native-swift-export-migration).
+  Choosing a bridge, or Swift call sites: `kmp-swiftui-interop`.
 
 ## Step 0 — Read the project first
 
@@ -76,8 +78,8 @@ saved for the plan.
 ## Workflow
 
 1. **Load the dated matrix.** Open [references/compatibility-matrix.md](references/compatibility-matrix.md).
-   It was checked on 2026-12-03 and changes monthly: before relying on a cell, re-open the linked
-   official page (compatibility guide, KGP table, AGP notes, CMP changelog, KSP and SKIE releases).
+   It was checked on 2026-12-27 and changes monthly: before relying on a cell, re-open the linked
+   official page (compatibility guide, KGP table, AGP notes, CMP changelog, KSP releases, Maven Central for SKIE).
    If the kotlinlang docs MCP server (`https://mcp.kotlinlang.org/mcp`) is connected, query it. A
    newer release than the matrix knows about means: read its notes, do not guess. Done when every
    version you plan to move to has a confirmed row or is marked "check".
@@ -104,10 +106,12 @@ saved for the plan.
    Done when the plan uses the template in the sequence reference and lists the unverified cells it
    depends on.
 
-4. **Run the bridging gate before any Kotlin bump.** If SKIE is present and no SKIE release names the
-   target Kotlin, stop and tell the user; on 2026-12-03 none names 2.5.0. Same for a
-   KMP-NativeCoroutines build and the Koin Compiler Plugin's verified list. Swift export users on
-   2.5.0 rewrite `swiftExport {}` to `kotlin { export { swift {} } }` in the bump commit. Done when each
+4. **Run the bridging gate before any Kotlin bump.** If SKIE is present and no SKIE release supports the
+   target Kotlin, stop and tell the user. Same for KMP-NativeCoroutines and the Koin Compiler Plugin.
+   For Kotlin 2.5.0 the minimums are SKIE 0.10.17, KMP-NativeCoroutines 1.0.8 and Koin Compiler Plugin
+   1.3.0-Beta1 (a beta: ask before using it; 1.2.4 and older crash the compiler). Move each one in the
+   same commit as Kotlin. A version missing from the matrix is **unknown**, not blocked: look it up on
+   Maven Central. Swift export users on 2.5.0 rewrite `swiftExport {}` to `kotlin { export { swift {} } }` in the bump commit. Done when each
    bridging tool has "supported (link)" or "blocked (link)".
 
 5. **Show the plan and get a go-ahead.** Structural steps (module split, target removal, CI image
@@ -125,7 +129,8 @@ saved for the plan.
 
 ### AGP 10 readiness (optional task)
 
-AGP 10 was announced for "late 2026" and was not released on 2026-12-03. Readiness means the latest
+AGP 10 has no release date: Google says it "is to be determined because AGP 10.0 depends on Gradle
+10". Readiness means the latest
 AGP 9.x builds warning-free with `android.newDsl=true` and `android.builtInKotlin=true`, with no
 `android.newDsl.optOut`, no legacy variant API (`applicationVariants`, `libraryVariants`,
 `variantFilter`) and no third-party plugin that still needs `BaseExtension`. The grep recipe is in the
@@ -134,16 +139,17 @@ compatibility table lists it.
 
 ## Quick reference
 
-| Pair (checked 2026-12-03, re-check) | Rule |
+| Pair (checked 2026-12-27, re-check) | Rule |
 |---|---|
 | Kotlin 2.5.0 ↔ Xcode | 27.0 (2.4.x: 26.4; 2.3.x: 26.0) |
 | Kotlin 2.5.0 ↔ Gradle / AGP | Gradle 8.14–9.8.1; AGP 8.8.2–9.4.1 (9.5 is outside the tested range) |
 | Kotlin 2.4.20–2.4.21 ↔ Gradle / AGP | Gradle 7.6.3–9.7.0; AGP 8.5.2–9.3.1 |
 | AGP 9.4 / 9.5 | Gradle 9.6.0+, JDK 17, API 37 |
+| AGP 9.6 (release candidate) | Gradle 9.9.3+, above Kotlin 2.5.0's supported 9.8.1 |
 | CMP 1.13.0 | Kotlin 2.4.0+ (native), 2.4.20+ (JS/Wasm); `compileSdk` 37.1; minSdk 24; no x86_64 Apple targets |
 | Compose compiler plugin | Always the Kotlin version |
 | KSP2 (`2.x.y`) | Decoupled from Kotlin; needs KGP 2.2.10+. KSP1 `<kotlin>-<ksp>` must match Kotlin exactly |
-| SKIE 0.10.16 | Up to Kotlin 2.4.21; 2.5.0 not yet |
+| Kotlin 2.5.0 ↔ compiler plugins | SKIE 0.10.17+, KMP-NativeCoroutines 1.0.8+, Koin Compiler Plugin 1.3.0-Beta1+ |
 | Room 3 | KSP only; no `iosX64` artifact |
 | GitHub runners | Xcode 27 only on `runs-on: xcode-27`; `macos-latest` has Xcode 26.x |
 
@@ -184,7 +190,7 @@ where they will run (CI on `xcode-27`, a teammate's Mac). A CI change is verifie
 | Bumping Kotlin, CMP and AGP in one commit | A failure cannot be attributed; reverting loses good changes | One row per commit, build check between |
 | Kotlin 2.5 before CI has Xcode 27 | The iOS job fails or runs on an unpaired Xcode | Move CI to `runs-on: xcode-27` (Apple silicon) in or before the Kotlin commit |
 | Taking the newest AGP with Kotlin 2.5.0 | AGP 9.5 is outside Kotlin 2.5.0's tested range | Stop at AGP 9.4.1, or tell the user the pair is untested |
-| Bumping Kotlin with SKIE in the build | SKIE is pinned to Kotlin versions; the iOS build breaks | Check SKIE releases first; wait, or plan Swift export separately |
+| Bumping Kotlin with SKIE in the build | SKIE is pinned to Kotlin versions; the iOS build breaks | Move SKIE to a release for the target Kotlin in the same commit; if none exists, wait or plan Swift export separately |
 | CMP 1.13 on `compileSdk` 36 | Build fails: 37.1 is required | Bump `compileSdk` (and AGP with API 37) first |
 | Leaving `iosX64` in place for CMP 1.11+ or Room 3 | No artifacts for that target; resolution fails | Remove the target and its `kspIosX64` line first |
 | Treating Kotlin 2.5's `androidTarget` warning as noise | It is deprecated on every AGP and incompatible with AGP 9 | Schedule the module migration explicitly |
@@ -217,4 +223,5 @@ where they will run (CI on `xcode-27`, a teammate's Mac). A CI change is verifie
   [AGP release notes](https://developer.android.com/build/releases/gradle-plugin),
   [AGP roadmap](https://developer.android.com/build/releases/gradle-plugin-roadmap),
   [KSP releases](https://github.com/google/ksp/releases),
-  [SKIE releases](https://github.com/touchlab/SKIE/releases).
+  [SKIE on Maven Central](https://repo1.maven.org/maven2/co/touchlab/skie/gradle-plugin/maven-metadata.xml),
+  [Koin Compiler Plugin releases](https://github.com/InsertKoinIO/koin-compiler-plugin/releases).

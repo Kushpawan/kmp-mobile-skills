@@ -48,7 +48,7 @@ try:
 except ModuleNotFoundError:  # pragma: no cover - exercised only on old interpreters
     tomllib = None
 
-RULES_DATE = "2026-12-03"
+RULES_DATE = "2026-12-27"
 SEVERITIES = ("blocker", "warning", "info")
 
 SRC_KMP_COMPAT = "https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html"
@@ -58,13 +58,13 @@ SRC_AGP = "https://developer.android.com/build/releases/gradle-plugin"
 SRC_AGP_ROADMAP = "https://developer.android.com/build/releases/gradle-plugin-roadmap"
 SRC_CMP = "https://github.com/JetBrains/compose-multiplatform/blob/master/CHANGELOG.md"
 SRC_KSP = "https://github.com/google/ksp/blob/main/README.md"
-SRC_SKIE = "https://github.com/touchlab/SKIE/releases"
+SRC_SKIE = "https://repo1.maven.org/maven2/co/touchlab/skie/gradle-plugin/maven-metadata.xml"
 SRC_NC = "https://github.com/rickclephas/KMP-NativeCoroutines/releases"
 SRC_ROOM3 = "https://dl.google.com/android/maven2/androidx/room3/group-index.xml"
-SRC_KOIN = "https://github.com/InsertKoinIO/koin-compiler-plugin/blob/main/README.md"
+SRC_KOIN = "https://github.com/InsertKoinIO/koin-compiler-plugin/releases"
 SRC_RUNNERS = "https://github.com/actions/runner-images"
 
-# KMP compatibility guide / KGP table, checked 2026-12-03 (SRC_KMP_COMPAT, SRC_KGP).
+# KMP compatibility guide / KGP table, checked 2026-12-27 (SRC_KMP_COMPAT, SRC_KGP).
 # (first Kotlin, last Kotlin, Gradle min, Gradle max, AGP min, AGP max, paired Xcode)
 KOTLIN_TABLE = [
     ("2.5.0", "2.5.0", "8.14", "9.8.1", "8.8.2", "9.4.1", "27.0"),
@@ -74,14 +74,19 @@ KOTLIN_TABLE = [
     ("2.3.10", "2.3.10", "7.6.3", "9.0.0", "8.2.2", "9.0.0", "26.0"),
     ("2.3.0", "2.3.0", "7.6.3", "9.0.0", "8.2.2", "8.13.0", "26.0"),
 ]
-# AGP release notes "Compatibility" blocks, checked 2026-12-03 (SRC_AGP). major.minor -> min Gradle.
-AGP_MIN_GRADLE = {"9.5": "9.6.0", "9.4": "9.6.0", "9.3": "9.5.0", "9.2": "9.4.1"}
-# SKIE release notes: version -> newest Kotlin it names (SRC_SKIE). No release names 2.5.0 yet.
-SKIE_MAX_KOTLIN = {"0.10.16": "2.4.21", "0.10.15": "2.4.20"}
+# AGP release notes "Compatibility" blocks (SRC_AGP). major.minor -> min Gradle.
+# 9.6 and 9.5 checked 2026-12-27; 9.4 to 9.2 checked 2026-12-03.
+AGP_MIN_GRADLE = {"9.6": "9.9.3", "9.5": "9.6.0", "9.4": "9.6.0", "9.3": "9.5.0", "9.2": "9.4.1"}
+# SKIE version -> newest Kotlin it supports. 0.10.17 (15 Dec 2026) is on Maven Central (SRC_SKIE) but
+# has no GitHub release; its Kotlin comes from the commit "Add support for Kotlin 2.5.0 (#215)".
+SKIE_MAX_KOTLIN = {"0.10.17": "2.5.0", "0.10.16": "2.4.21", "0.10.15": "2.4.20"}
 # KMP-NativeCoroutines release notes: default artifact -> Kotlin it is built with (SRC_NC).
-NC_KOTLIN = {"1.0.7": "2.4.21", "1.0.6": "2.4.20", "1.0.5": "2.4.10"}
-# koin-compiler-plugin README "Compatibility": verified Kotlin versions for 1.2.x (SRC_KOIN).
-KOIN_VERIFIED_KOTLIN = {"2.3.20", "2.4.0", "2.4.10", "2.4.20"}
+NC_KOTLIN = {"1.0.8": "2.5.0", "1.0.7": "2.4.21", "1.0.6": "2.4.20", "1.0.5": "2.4.10"}
+# koin-compiler-plugin release line -> Kotlin versions it is verified on (SRC_KOIN).
+KOIN_VERIFIED_KOTLIN = {
+    "1.2": ("2.3.20", "2.4.0", "2.4.10", "2.4.20"),
+    "1.3": ("2.3.20", "2.4.0", "2.4.10", "2.4.20", "2.4.21", "2.5.0"),
+}
 
 PLUGIN_IDS = {
     "org.jetbrains.kotlin.multiplatform": "kotlin",
@@ -346,12 +351,17 @@ def evaluate(pins: dict, scan: dict, props: dict, ci: dict) -> list[dict]:
             add("compose-flags-removed", "blocker", "StrongSkipping/IntrinsicRemember Compose compiler flags are errors "
                 f"from Kotlin 2.4.0 and removed in 2.5.0 ({files('removed_compose_flags')}).", "https://kotlinlang.org/docs/whatsnew24.html")
         if pins.get("skie"):
+            oldest = min(SKIE_MAX_KOTLIN, key=vtuple)
             max_k = SKIE_MAX_KOTLIN.get(pins["skie"])
-            if kotlin > vtuple("2.4.21") or (max_k and kotlin > vtuple(max_k)):
-                add("skie-kotlin", "blocker", f"No SKIE release confirmed for Kotlin {pins['kotlin']} as of {RULES_DATE} "
-                    f"(SKIE {pins['skie']} names up to {max_k or 'unknown'}). Check releases before the bump.", SRC_SKIE)
-            elif not max_k:
-                add("skie-unknown", "info", f"SKIE {pins['skie']} is not in the rules table; confirm it supports Kotlin {pins['kotlin']}.", SRC_SKIE)
+            if max_k is None and v["skie"] and v["skie"] < vtuple(oldest):
+                max_k = SKIE_MAX_KOTLIN[oldest]  # an older release supports no newer Kotlin than this
+            if max_k is None:
+                add("skie-unknown", "info", f"SKIE {pins['skie']} is not in the {RULES_DATE} table; confirm it supports Kotlin "
+                    f"{pins['kotlin']} (check Maven Central, GitHub releases can lag).", SRC_SKIE)
+            elif kotlin > vtuple(max_k):
+                fix = next((s for s, k in SKIE_MAX_KOTLIN.items() if vtuple(k) == kotlin), None)
+                add("skie-kotlin", "blocker", f"SKIE {pins['skie']} supports Kotlin up to {max_k}; project uses {pins['kotlin']}. "
+                    + (f"Upgrade SKIE to {fix}." if fix else f"No listed release supports it as of {RULES_DATE}; check Maven Central for a newer SKIE."), SRC_SKIE)
         if pins.get("kmp_nativecoroutines"):
             nc = pins["kmp_nativecoroutines"]
             built = nc.split("-kotlin-", 1)[1] if "-kotlin-" in nc else NC_KOTLIN.get(nc)
@@ -360,9 +370,18 @@ def evaluate(pins: dict, scan: dict, props: dict, ci: dict) -> list[dict]:
                     f"{pins['kotlin']}. Use the matching release or -kotlin-<version> variant.", SRC_NC)
             elif not built:
                 add("nativecoroutines-unknown", "info", f"KMP-NativeCoroutines {nc} is not in the rules table; check its Kotlin.", SRC_NC)
-        if pins.get("koin_compiler") and pins["kotlin"] not in KOIN_VERIFIED_KOTLIN:
-            add("koin-compiler-kotlin", "warning", f"Koin Compiler Plugin is verified on Kotlin {', '.join(sorted(KOIN_VERIFIED_KOTLIN, key=vtuple))}; "
-                f"{pins['kotlin']} is not in that list as of {RULES_DATE}.", SRC_KOIN)
+        koin = v["koin_compiler"]
+        if koin:
+            verified = KOIN_VERIFIED_KOTLIN.get(f"{koin[0]}.{koin[1]}")
+            if kotlin >= (2, 5, 0) and koin < (1, 3, 0):
+                add("koin-compiler-kotlin", "blocker", f"Koin Compiler Plugin {pins['koin_compiler']} breaks on Kotlin {pins['kotlin']}: a @Module "
+                    "class crashes the compiler (NoSuchMethodError: IrUtilsKt.hasDefaultValue). Use 1.3.0-Beta1 or later, or stay on Kotlin 2.4.x.", SRC_KOIN)
+            elif verified is None:
+                add("koin-compiler-unknown", "info", f"Koin Compiler Plugin {pins['koin_compiler']} is not in the {RULES_DATE} table; "
+                    f"confirm it supports Kotlin {pins['kotlin']}.", SRC_KOIN)
+            elif pins["kotlin"] not in verified:
+                add("koin-compiler-kotlin", "warning", f"Koin Compiler Plugin {pins['koin_compiler']} is verified on Kotlin {', '.join(verified)}; "
+                    f"{pins['kotlin']} is not in that list as of {RULES_DATE}.", SRC_KOIN)
         ksp = pins.get("ksp")
         if ksp and re.match(r"\d+\.\d+\.\d+-\d", ksp):
             if vtuple(ksp.split("-", 1)[0]) != kotlin:

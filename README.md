@@ -185,8 +185,8 @@ These packs cover native-platform topics in depth. This repo links to them rathe
 
 | Pack | Publisher | Covers | License |
 |---|---|---|---|
-| [android/skills](https://github.com/android/skills) | Google (official) | Android: ANR, profiler, Compose performance, Navigation 3, R8, XML→Compose, security | Apache-2.0 |
-| [Kotlin/kotlin-agent-skills](https://github.com/Kotlin/kotlin-agent-skills) | JetBrains (official) | AGP 9 migration for KMP, CocoaPods→SPM, Kotlin/Native build performance | Apache-2.0 |
+| [android/skills](https://github.com/android/skills) | Google (official) | Android: ANR, profiler, Compose performance, Navigation 3, R8, XML→Compose, Material 2→3, bitmap memory, sign-in restore, security | Apache-2.0 |
+| [Kotlin/kotlin-agent-skills](https://github.com/Kotlin/kotlin-agent-skills) | JetBrains (official) | AGP 9 migration for KMP, CocoaPods→SPM, Swift export migration, Kotlin/Native build performance | Apache-2.0 |
 | [InsertKoinIO/koin-skills](https://github.com/InsertKoinIO/koin-skills) | Koin (official) | Koin DSL, annotations, the Koin Compiler Plugin and migrations | Apache-2.0 |
 | [chrisbanes/skills](https://github.com/chrisbanes/skills) | Community | Kotlin API design, coroutines and Flow, Compose state, Compose UI testing, Gradle | Apache-2.0 |
 | [Meet-Miyani/compose-skill](https://github.com/Meet-Miyani/compose-skill) | Community | Compose Multiplatform architecture, UI, data, platform | MIT |

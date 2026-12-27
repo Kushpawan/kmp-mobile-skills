@@ -4,13 +4,13 @@
     {
       "repo": "android/skills",
       "publisher": "Google (official)",
-      "covers": "Android: ANR, profiler, Compose performance, Navigation 3, R8, XML→Compose, security",
+      "covers": "Android: ANR, profiler, Compose performance, Navigation 3, R8, XML→Compose, Material 2→3, bitmap memory, sign-in restore, security",
       "license": "Apache-2.0"
     },
     {
       "repo": "Kotlin/kotlin-agent-skills",
       "publisher": "JetBrains (official)",
-      "covers": "AGP 9 migration for KMP, CocoaPods→SPM, Kotlin/Native build performance",
+      "covers": "AGP 9 migration for KMP, CocoaPods→SPM, Swift export migration, Kotlin/Native build performance",
       "license": "Apache-2.0"
     },
     {
