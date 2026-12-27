@@ -7,6 +7,12 @@ skill is a patch release, and renaming or removing a skill is a major release.
 
 ## [Unreleased]
 
+### Added
+
+- `compose-multiplatform-calf`: native-looking iOS controls, bars and dialogs from shared Compose code
+  with Calf, plus its file, camera, share, WebView and permission APIs. Includes a table that matches
+  the Calf version to the project's Compose version, and marks the APIs that exist only in 1.0.0.
+
 ## [0.2.1] - 2026-12-27
 
 Corrections only: advice that was wrong or out of date by 27 December 2026. No new skills.

@@ -21,6 +21,7 @@
   "skills": [
     "skills/android-to-kmp-migration",
     "skills/compose-design-system-component",
+    "skills/compose-multiplatform-calf",
     "skills/compose-multiplatform-localization",
     "skills/compose-multiplatform-navigation",
     "skills/compose-multiplatform-screen",
