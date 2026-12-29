@@ -1,6 +1,6 @@
 {
   "name": "kmp-mobile-skills",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Agent skills for Kotlin Multiplatform apps on Android and iOS: build features with shared code, connect it to SwiftUI, and find and fix crashes, flaky tests, build failures and performance problems.",
   "author": {
     "name": "kmp-mobile-skills contributors",

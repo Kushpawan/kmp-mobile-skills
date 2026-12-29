@@ -1,6 +1,6 @@
 ---
 name: kmp-toolchain-upgrade
-description: Use when upgrading, or planning to upgrade, a Kotlin Multiplatform toolchain - Kotlin 2.5, Compose Multiplatform 1.13, AGP 9.x or AGP 10, the Gradle wrapper, JDK 17, Xcode 27 or CI macOS runner images - "what order do we bump things in?", "can we move to Kotlin 2.5?", compileSdk 37.1 required, iosX64 or androidTarget deprecation, SKIE or KMP-NativeCoroutines lagging a new Kotlin, the Swift export DSL change, or any compatibility question that spans Kotlin, Compose, AGP, KSP and Xcode together.
+description: Use when upgrading, or planning to upgrade, a Kotlin Multiplatform toolchain - Kotlin 2.5, Compose Multiplatform 1.13, AGP 9.x or AGP 10, the Gradle wrapper, JDK 17, Xcode 27 or CI macOS images - "what order do we bump things in?", warnings after a bump that androidTarget() or com.android.library is deprecated, moving a KMP module to com.android.kotlin.multiplatform.library, compileSdk 37.1 required, iosX64 deprecation, SKIE or KMP-NativeCoroutines lagging a new Kotlin, the Swift export DSL change, or whether Kotlin, Compose, AGP, KSP and Xcode versions work together.
 license: Apache-2.0
 compatibility: Kotlin Multiplatform Gradle project, ideally with gradle/libs.versions.toml. The report script needs Python 3.11+ (standard library only, no network); --detect runs xcodebuild and java. iOS build checks need macOS with Xcode (Xcode 27 needs Apple silicon).
 metadata:
@@ -31,7 +31,9 @@ Recommend; never upgrade something the user did not ask for.
 - A red build whose cause is not yet known: `kmp-build-failure-triage`.
 - The AGP 9 module migration itself (split `:composeApp`, Android-KMP library plugin): JetBrains
   [`kotlin-tooling-agp9-migration`](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-agp9-migration).
-  This skill decides *when* that migration happens in the sequence.
+  This skill decides *when* that migration happens in the sequence. If that skill is not installed and
+  only a library module has to move, follow
+  [upgrade-sequence.md, section 3](references/upgrade-sequence.md#3-step-details).
 - A pure Android project with no KMP: Google [`agp-9-upgrade`](https://github.com/android/skills/tree/main/build-system/agp/agp-9-upgrade).
 - Moving from SKIE to Swift export: JetBrains
   [`kotlin-native-swift-export-migration`](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-native-swift-export-migration).

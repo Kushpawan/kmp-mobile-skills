@@ -1,6 +1,6 @@
 ---
 name: kmp-data-layer
-description: Use when designing, adding or refactoring the data layer of a Kotlin Multiplatform app in commonMain — Ktor HttpClient setup, DTOs and kotlinx.serialization, repositories and mappers, a typed result/error wrapper, bearer token refresh, offline-first caching with Room 3 or SQLDelight — or when debugging MissingFieldException, JsonConvertException, JsonDecodingException, 401 refresh loops, random logouts, tokens in logs, iOS-only network timeouts, or flows that stop updating in release builds.
+description: Use when building, refactoring or fixing the networking and data layer in commonMain of a Kotlin Multiplatform app — a safeApiCall or ApiResult wrapper, Ktor HttpClient, DTOs and kotlinx.serialization, repositories, mappers, token refresh, offline caching with Room 3 or SQLDelight — or when a request keeps running or shows an error after the user leaves the screen (swallowed CancellationException), or for MissingFieldException, JsonConvertException, 401 refresh loops, random logouts, tokens in logs, iOS-only timeouts, or flows that stop updating in release builds.
 license: Apache-2.0
 compatibility: Kotlin Multiplatform project (Android + iOS) using or adopting Ktor client 3.x (3.6 current) and kotlinx.serialization 1.7+ (1.13 current). iOS compile checks need macOS with Xcode.
 metadata:
@@ -134,15 +134,7 @@ data class NotesPageDto(@SerialName("items") val items: List<NoteDto>? = null, @
 
 ### 5. Keep domain models non-null
 
-```kotlin
-// commonMain — notes/domain/Note.kt  (no serialization annotations)
-data class Note(
-    val id: String, val title: String, val body: String,
-    val updatedAtEpochMillis: Long, val tags: List<String>, val visibility: NoteVisibility,
-)
-enum class NoteVisibility { Private, Shared, Unknown }
-```
-
+Non-null fields, no serialization annotations, and a domain enum with an `Unknown` case for each wire enum.
 Nullable only where absence means something to the domain.
 
 ### 6. Map and validate in the data layer
@@ -214,15 +206,8 @@ into it. ViewModels see only domain types and the result type, never DTOs or Kto
 
 ### 9. Inject dispatchers
 
-```kotlin
-// commonMain — core/coroutines/DispatcherProvider.kt
-interface DispatcherProvider {
-    val main: CoroutineDispatcher
-    val io: CoroutineDispatcher        // Dispatchers.IO needs `import kotlinx.coroutines.IO` outside the JVM
-    val default: CoroutineDispatcher
-}
-```
-
+Inject a `DispatcherProvider` with `main`, `io` and `default` (`Dispatchers.IO` needs
+`import kotlinx.coroutines.IO` outside the JVM).
 Production returns `Dispatchers.Main`/`IO`/`Default`; tests pass one
 `StandardTestDispatcher(testScheduler)` for all three. Never read the current dispatcher from the
 context: kotlinx.coroutines 1.11 deprecates `coroutineContext[CoroutineDispatcher]` (use
@@ -266,14 +251,8 @@ Clearing cached tables on logout: **kmp-secure-storage**.
 
 ### 11. Wire it
 
-```kotlin
-// commonMain — notes/di/NotesDataModule.kt  (Koin, the default when nothing else exists)
-val notesDataModule = module {
-    single<NotesApi> { KtorNotesApi(client = get(named("authenticated"))) }
-    singleOf(::NotesRepositoryImpl) bind NotesRepository::class
-}
-```
-
+Provide the API with the authenticated client (`get(named("authenticated"))`) and bind the repository to
+its domain interface.
 `singleOf(::X)` cannot pass a qualifier; use a lambda for qualified dependencies. More: **kmp-koin-di**.
 
 ### 12. Test at the seams
@@ -292,13 +271,8 @@ Use the production `AppJson` in tests. Recipes: [references/testing.md](referenc
 | Concern | Default | Rule |
 |---|---|---|
 | JSON | one `Json { ignoreUnknownKeys = true; explicitNulls = false }` | shared by client and tests |
-| DTO field | `@SerialName("x") val x: T? = null` | every response field; no `init` validation |
-| Errors | `ApiResult<T>` + `DataError` | mapped in the repository; `CancellationException` rethrown |
 | Timeouts | `HttpTimeout` request + socket | Darwin ignores `connectTimeoutMillis` |
 | Logging | `HEADERS` in debug, `NONE` in release | `sanitizeHeader` for `Authorization`, `Cookie` |
-| Auth | `Auth { bearer { } }` on the authenticated client | single-flight refresh; tokens only to your host |
-| Time, ids | `kotlin.time.Instant`, `kotlin.uuid.Uuid` | parse in the mapper unless the contract is strict |
-| Offline | Room 3 DAO `Flow` is the source of truth | network calls write to the DB |
 
 ## Verify
 
@@ -326,17 +300,11 @@ grep -rnE "import kotlinx\.datetime\.(Instant|Clock)$|\[CoroutineDispatcher\]" -
 
 | Mistake | Why it bites | Fix |
 |---|---|---|
-| Non-null DTO field without default | One item missing it fails the whole response with `MissingFieldException` / `JsonConvertException` | Nullable, `= null`, map in the repository |
 | `catch (e: Exception)` or `runCatching` around a suspend call | Swallows `CancellationException`; cancelled screens keep working and leak | Catch `CancellationException` first and rethrow (see `safeApiCall`) |
 | `expectSuccess = false` then `.body<T>()` | A 404 or 500 error envelope is parsed as `T` and surfaces as a misleading parse error | `expectSuccess = true`; map `ResponseException` by status |
-| `HttpClient()` inside a feature or per call | Loses auth, timeouts, redaction; new connection pool each time | Inject the shared client |
 | `LogLevel.ALL` / `BODY` in release | Bodies with passwords and tokens reach device logs; `sanitizeHeader` does not touch bodies | `HEADERS` in debug only, `NONE` in release |
-| Refresh through the `Auth` plugin, token sent to every host, or sign-out on an offline refresh | Refresh loops, tokens on CDNs, random logouts | Plain client for refresh, `sendWithoutRequest`, sign out only on rejection — [references/auth-refresh.md](references/auth-refresh.md) |
 | Triaging a parse failure without the serialization version | 1.12.x wraps decoding failures in `JsonDecodingException`; 1.13.0 reverted it | Name the version; catch `SerializationException` + `ContentConvertException` |
-| Base URL without trailing `/`, or path with leading `/` | `/v1` is dropped and requests hit the wrong path | `https://api.example.com/v1/` + `get("notes")` |
 | `explicitNulls = false` with PATCH | Null fields are omitted, so "clear this field" never reaches the server | Send an explicit request DTO or a `JsonObject` for clears |
-| `Dispatchers.IO` hard-coded in a repository | Tests race real threads and flake | Inject `DispatcherProvider` |
-| UI binds to the network response in an offline app | Data disappears offline and after process death | Observe the DAO `Flow`; network writes into it |
 
 ## Related skills
 
@@ -345,5 +313,3 @@ grep -rnE "import kotlinx\.datetime\.(Instant|Clock)$|\[CoroutineDispatcher\]" -
 - **kmp-koin-di** — modules, qualifiers, bootstrap order. **kmp-secure-storage** — tokens, logout wipe.
 - Ktor client: <https://ktor.io/docs/client-create-multiplatform-application.html>, bearer auth:
   <https://ktor.io/docs/client-bearer-auth.html>
-- Compose-side state and ViewModels: <https://github.com/Meet-Miyani/compose-skill>
-- Android-only data patterns: <https://github.com/rcosteira79/android-skills>

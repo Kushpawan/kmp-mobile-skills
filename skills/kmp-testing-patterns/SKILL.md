@@ -57,12 +57,8 @@ project's idiom, not this skill's defaults.
 
 ## Workflow
 
-1. **Choose what to test.** Test everything that has behaviour:
-   - ViewModels and state holders: every action, every resulting state, every emitted effect;
-   - use cases;
-   - repositories (mapping, caching, error handling);
-   - mappers (nullable and unknown input);
-   - reducers, validators and state machines.
+1. **Choose what to test.** Everything with behaviour: every action, state and effect of a ViewModel, use
+   cases, repositories, mappers (nullable and unknown input), reducers and validators.
 
    Do **not** unit-test Composables, generated code, DI modules or plain DTOs by default. Put UI
    behaviour in a small number of Compose UI tests, written with the
@@ -144,39 +140,6 @@ A complete feature, worked through in three parts:
 `MockEngine`, repository, Koin and Mokkery patterns are in
 [references/data-and-di-tests.md](references/data-and-di-tests.md).
 
-## Patterns at a glance
-
-```kotlin
-@OptIn(ExperimentalCoroutinesApi::class)
-class NotesViewModelTest {
-    private val testDispatcher = StandardTestDispatcher()
-    private val notesRepository = FakeNotesRepository()
-
-    @BeforeTest fun setUp() = Dispatchers.setMain(testDispatcher)
-    @AfterTest fun tearDown() = Dispatchers.resetMain()
-
-    @Test
-    fun should_keepNoteAndShowMessage_when_deleteFails() = runTest {
-        // Arrange
-        notesRepository.notes = listOf(note("1"))
-        notesRepository.deleteSucceeds = false
-        val viewModel = NotesViewModel(notesRepository, TestDispatcherProvider(testDispatcher))
-        viewModel.onAction(NotesAction.Refresh)
-        advanceUntilIdle()
-        val effects = mutableListOf<NotesEffect>()
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.effects.toList(effects) }
-
-        // Act
-        viewModel.onAction(NotesAction.Delete(id = "1"))
-        advanceUntilIdle()
-
-        // Assert: state AND effects
-        assertEquals(listOf(note("1")), viewModel.state.value.notes)
-        assertEquals(listOf<NotesEffect>(NotesEffect.ShowMessage("Could not delete the note")), effects)
-    }
-}
-```
-
 ## Quick reference
 
 Which Gradle task runs which tests. Task names depend on the plugins, so confirm them with
@@ -196,15 +159,8 @@ same `--tests` filter works for the Android unit-test and iOS simulator test tas
 
 | API | Use |
 |---|---|
-| `runTest { }` | every suspend test; virtual time |
-| `testScheduler`, `backgroundScope` | inside `runTest`: share the scheduler; host endless collectors |
 | `runCurrent()` / `advanceUntilIdle()` / `advanceTimeBy(ms)` | run due tasks / run everything / move virtual time. After `advanceTimeBy`, call `runCurrent()` for tasks due exactly then. |
-| `Dispatchers.setMain(d)` / `Dispatchers.resetMain()` | replace Main for `viewModelScope` |
 | Turbine `flow.test { awaitItem() }` | assert a sequence of emissions; 3 s wall-clock timeout by default |
-| Turbine `turbineScope { flow.testIn(backgroundScope) }` | several flows at once (state plus effects) |
-| Ktor `MockEngine { respond(...) }` + `engine.requestHistory` | API-layer tests without a network |
-| `startKoin { modules(prod, testOverrides) }` / `stopKoin()` | wiring tests; the last module wins |
-| Koin graph check | the build, with the Koin Compiler Plugin; a JVM `verify()` test without it |
 
 ## Verify
 
@@ -226,20 +182,9 @@ new tests "passing" when only the JVM half ran.
 |---|---|---|
 | No `Dispatchers.setMain` for a ViewModel test | JVM: "Module with the Main dispatcher is missing" (Android: "Method getMainLooper in android.os.Looper not mocked"). iOS: work posted to Main may never run. | `setMain` in `@BeforeTest`, `resetMain` in `@AfterTest` |
 | A new `StandardTestDispatcher()` per collaborator | Several schedulers; `advanceUntilIdle()` drives only one | One dispatcher, or `StandardTestDispatcher(testScheduler)` |
-| `Dispatchers.IO` hard-coded in production | Work escapes virtual time; the test is flaky or slow | Inject a `DispatcherProvider` |
-| Triggering the action, then collecting effects | The emission is gone (`SharedFlow`) or the test races (`Channel`) | Collect in `backgroundScope` first, or Turbine `testIn` |
-| Asserting state only | A wrong navigation or toast goes unnoticed | Assert the exact effect list too |
-| Asserting a loading state with a fast fake | `StateFlow` conflates; the loading state is never seen | Hold the fake on a `CompletableDeferred`, then `runCurrent()` |
-| MockK or Mockito in `commonTest` | JVM-only; iOS test compilation fails | Hand-written fakes (or Mokkery if adopted) |
 | `advanceUntilIdle()` with a ticker or polling loop | The loop reschedules forever; the test hangs | `advanceTimeBy(n)` then `runCurrent()` |
 | Asserting `HashMap` / `HashSet` iteration order | The order is unspecified and differs between JVM and Native | Compare as sets or maps, or sort first |
-| Tests that depend on the system time zone, locale or clock | Pass locally, fail in CI or on the simulator | Inject a clock; use fixed time zones |
 | A test MockEngine client built by hand | It tests different plugins and config than production uses | Use the production client factory with the mock engine |
-| Forgetting `stopKoin()` | The next `startKoin` throws; definitions leak between tests | `stopKoin()` in `@AfterTest` |
-| Only JVM tests run in CI | iOS-only failures ship | Run `iosSimulatorArm64Test` on a macOS runner |
-| `verify()` or `checkModules()` tests in a project with the Koin Compiler Plugin | They duplicate the build's graph check; `checkModules()` is deprecated | Rely on the build; see `kmp-koin-di` |
-| A Mokkery version that does not match the Kotlin version | Compiler API changes break the plugin; the test build fails | Pick the version from mokkery.dev's compatibility table |
-| Porting `commonTest` cases to XCTest or Swift Testing | The same logic is tested twice and drifts | Swift tests cover Swift-side code only |
 | `XCTAssert…` inside a Swift Testing `@Test` on Swift before 6.4 | The failure is silently ignored | Use `#expect`; on 6.4, keep the interop mode at `complete` or `strict` |
 
 ## Related skills
@@ -252,9 +197,6 @@ new tests "passing" when only the JVM half ran.
 - `mobile-accessibility-test-ids`: stable `testTag`s for Compose UI tests and end-to-end tests.
 - `kmp-flaky-test-triage`: when an existing test is flaky or fails only on one platform.
 - `compose-multiplatform-screen` and `kmp-data-layer`: the production shapes these tests target.
-- [cashapp/turbine](https://github.com/cashapp/turbine): Flow testing library.
-- [skydoves/android-testing-skills](https://github.com/skydoves/android-testing-skills): Android testing skills.
-- [chrisbanes/skills](https://github.com/chrisbanes/skills): Kotlin coroutines/Flow and Compose skills, including Compose UI testing.
 - [AvdLee/Swift-Testing-Agent-Skill](https://github.com/AvdLee/Swift-Testing-Agent-Skill) and
   [twostraws/Swift-Testing-Agent-Skill](https://github.com/twostraws/Swift-Testing-Agent-Skill): Swift
   Testing for the iOS side (MIT, linked).

@@ -68,27 +68,6 @@ Do not write code until you can answer each question from the repository itself.
 
 ### 1. Define the contract (UiState, Action, Effect)
 
-```kotlin
-data class NoteEditorUiState(
-    val title: String = "",
-    val body: String = "",
-    val isSaving: Boolean = false,
-    val error: NoteEditorError? = null,
-) {
-    // Derived flags live in state, not in the composable: one place to test them.
-    val canSave: Boolean get() = !isSaving && title.isNotBlank()
-}
-
-sealed interface NoteEditorAction {
-    data class TitleChanged(val value: String) : NoteEditorAction
-    data object SaveClicked : NoteEditorAction
-}
-
-sealed interface NoteEditorEffect {          // one-shot only; durable things belong in state
-    data class NoteSaved(val noteId: String) : NoteEditorEffect
-}
-```
-
 Done when: every value the view renders is a `UiState` property; every user gesture is an
 `Action`; every effect is something that must happen **once** (navigate, show a transient message).
 Dialog visibility, errors and loading are **state**, not effects — they must survive rotation.
@@ -109,21 +88,8 @@ Done when the ViewModel compiles in `commonMain` with zero Compose imports.
 
 ### 3. Write the screen (entry + view + effect handler)
 
-```kotlin
-@Composable
-fun NoteEditorScreen(
-    onNoteSaved: (noteId: String) -> Unit,
-    viewModel: NoteEditorViewModel = koinViewModel(),
-) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    NoteEditorView(state = state, onAction = viewModel::onAction)
-    CollectEffects(viewModel.effects) { effect ->
-        when (effect) {
-            is NoteEditorEffect.NoteSaved -> onNoteSaved(effect.noteId)
-        }
-    }
-}
-```
+`NoteEditorScreen(onNoteSaved, viewModel = koinViewModel())` collects state, renders the view and runs the
+effect handler. Rules:
 
 - `NoteEditorView(state, onAction, modifier)` is **pure**: no ViewModel, no `koinInject`, no
   `LaunchedEffect` that navigates. Only view-local state (`LazyListState`, focus, scroll) may be
@@ -215,17 +181,10 @@ Full code for every step — base class, screen, previews, Koin module, fake, te
 
 | Need | API (multiplatform) |
 |---|---|
-| Collect state | `androidx.lifecycle.compose.collectAsStateWithLifecycle` |
 | Lifecycle-aware effect collection | `LocalLifecycleOwner` (`androidx.lifecycle.compose`) + `repeatOnLifecycle(Lifecycle.State.STARTED)` |
 | ViewModel (Koin 4) | `org.koin.compose.viewmodel.koinViewModel`; module DSL `org.koin.core.module.dsl.viewModel` / `viewModelOf` |
-| ViewModel (no DI) | `androidx.lifecycle.viewmodel.compose.viewModel { NoteEditorViewModel(...) }` |
 | Preview annotation, CMP 1.10+ | `androidx.compose.ui.tooling.preview.Preview` (artifact `org.jetbrains.compose.ui:ui-tooling-preview`) |
 | Preview annotation, CMP < 1.10 | `org.jetbrains.compose.ui.tooling.preview.Preview` (deprecated from 1.10) |
-| Intercept back (unsaved changes) | see `compose-multiplatform-navigation` → back handling |
-| Test main dispatcher | `kotlinx.coroutines.test.setMain` / `resetMain` |
-| Window size class (CMP docs) | `currentWindowAdaptiveInfoV2().windowSizeClass` (`androidx.compose.material3.adaptive`) |
-| System-bar / safe-area insets | `Scaffold` `innerPadding`, `WindowInsets.safeDrawing`, `Modifier.imePadding()` |
-| Cheap derived condition, Compose 1.13+ | `computedStateOf { listState.firstVisibleItemIndex > 0 }` |
 
 | Effect transport | Delivery | Use when |
 |---|---|---|
@@ -267,23 +226,11 @@ Use `./gradlew :shared:tasks --all | grep -i test` if the task names differ. Als
 
 | Mistake | Why it bites | Fix |
 |---|---|---|
-| Navigating inside the ViewModel or holding a `NavController` there | Leaks the back-stack owner, breaks tests and iOS reuse | Emit an effect; navigate in the effect handler |
 | Navigation in a stray `LaunchedEffect(state.saved)` | Fires again on recomposition/rotation when the flag is still true | Use an effect, or reset the flag with an explicit action |
 | Effects in `MutableSharedFlow()` with no replay | Effects emitted in `init` or during rotation are silently dropped | `Channel(Channel.BUFFERED).receiveAsFlow()` |
 | Collecting effects with plain `LaunchedEffect { flow.collect }` | Keeps collecting while stopped; events consumed off-screen | `repeatOnLifecycle(STARTED)` + `Dispatchers.Main.immediate` |
-| `collectAsState()` for ViewModel state | Keeps collecting in background on Android | `collectAsStateWithLifecycle()` |
-| `_state.value = _state.value.copy(...)` from several coroutines | Lost updates under concurrency | `_state.update { it.copy(...) }` |
-| Reading `state.value` after a `suspend` call in a save flow | Saves text typed after the click | Snapshot the draft before launching |
 | Base class calls an abstract `initialState()` from its constructor | Subclass fields are not initialised yet: wrong or null defaults | Pass the initial state as a constructor argument |
-| Dialog visibility or error as an effect | Lost on rotation / process death | Keep it in `UiState` |
-| Computing `isSaveEnabled` inside the composable | Untested logic, duplicated across platforms | Derived property on `UiState` |
-| Previewing the stateful screen | Preview needs Koin/ViewModel and fails | Preview the pure view with literal states |
 | Debounce or async work between `onValueChange` and the text field's value | Lost keystrokes, cursor jumps | Keep the text update synchronous; debounce side work (search) separately |
-| Effect test collects after the action | Misses the emission or becomes flaky | Start the collector first, then act, then `advanceUntilIdle()` |
-| Mixing idioms when extending an old screen | Two state sources, two event channels | Stay in the screen's existing idiom |
-| Content not padded by `innerPadding` / insets | Under the status bar or gesture bar at `targetSdk` 36; under the notch on iOS | Apply `innerPadding` or `WindowInsets.safeDrawing` |
-| Layout chosen by orientation, platform or "is tablet" | Wrong on resized iPhone windows (iOS 27) and on large screens at `targetSdk` 36+ | Window size class in `commonMain` |
-| `derivedStateOf` for a cheap boolean on scroll position (Compose 1.13+) | Caching overhead on every scroll frame | `computedStateOf`; keep `derivedStateOf` for heavy work |
 
 ## Related skills
 

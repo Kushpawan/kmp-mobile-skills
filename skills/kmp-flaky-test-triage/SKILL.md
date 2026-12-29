@@ -147,16 +147,6 @@ Patterns with code:
 - [references/fix-patterns-ui-e2e-screenshot.md](references/fix-patterns-ui-e2e-screenshot.md):
   Compose UI tests v2, Maestro waits and animations, screenshot pixel noise, repeating Swift tests.
 
-Common ones:
-
-- Inject dispatchers into production code; in tests, build every dispatcher from the test's
-  `testScheduler` so `runTest` controls all of them.
-- Set `Dispatchers.Main` before each test and reset it after.
-- Start collecting a `SharedFlow` **before** the action that emits (Turbine `test {}` or
-  `backgroundScope.launch`), and never assert on a transient `StateFlow` value you did not control.
-- Give each test fresh instances; stop Koin after each test or avoid the global context.
-- Inject `Clock`, `TimeZone` and `Random`; use fixed values in tests.
-
 Never: add `delay`/`Thread.sleep`, raise a timeout to make it pass, add a retry, or mark it ignored.
 If production code has a real race, fix the production code — the flaky test found a bug.
 
@@ -178,7 +168,6 @@ A fix proven only on the platform where it flaked is not done: the same test run
 |---|---|---|
 | Passes locally, fails on slower CI | Real time: `delay`, `Thread.sleep`, `withTimeout` on a real dispatcher | Virtual time via `runTest` and injected dispatchers |
 | `Module with the Main dispatcher had failed to initialize` or `…is missing` (JVM), or a hang on iOS | `Dispatchers.Main` used without `Dispatchers.setMain` | `setMain` in `@BeforeTest` |
-| Next test behaves oddly after a failure | `Dispatchers.resetMain()` not called | `resetMain` in `@AfterTest` |
 | Assertion sees old state, sometimes | Production code hard-codes `Dispatchers.IO` / `Default`; work races the assertion | Inject the dispatcher; use the test scheduler |
 | State never updates in the test | `StandardTestDispatcher` queued the work; nothing advanced it | `advanceUntilIdle()` / `runCurrent()`, or `UnconfinedTestDispatcher` where eager is intended |
 | Two schedulers: delays not skipped, odd ordering | A second `TestCoroutineScheduler` (new dispatcher not built from `testScheduler`) | Build every test dispatcher from `testScheduler` |
@@ -189,13 +178,10 @@ A fix proven only on the platform where it flaked is not done: the same test run
 | `A Koin Application has already been started` | Global Koin from a previous test still running | `stopKoin()` in `@AfterTest`, or an isolated `koinApplication {}` |
 | Passes alone, fails in the suite | Shared mutable state: `object` caches, fakes reused across tests, DB files | Fresh instances per test; reset or avoid globals |
 | Fails near midnight, month end, or on a UTC CI | `Clock.System.now()` / system time zone used directly | Inject `Clock` and `TimeZone`; fixed instants in tests |
-| Fails on machines with another language | Locale-dependent formatting or parsing | Explicit locale/format in production code; fixed in tests |
-| Different result per run with random data | Unseeded `Random`, random UUIDs in assertions | Inject a seeded `Random` / ID generator |
 | Fails on one target only, collections involved | `HashMap` / `HashSet` iteration order is unspecified and can differ by platform | Assert on sorted lists or set equality |
 | Fails only on iOS, involves `deinit` / weak refs | Swift/ObjC objects held by Kotlin are freed only after a Kotlin GC | Do not assert release timing; test the cleanup call instead |
 | Fails only on iOS on the second run | Files or `NSUserDefaults` persisted in the simulator between runs | Unique temp directories; clean up in `@AfterTest` |
 | Fails when tests run in parallel | Shared database file, port or temp path across test JVMs | In-memory DB or unique names per test |
-| Network-dependent result | Real HTTP in a unit test | Ktor `MockEngine` or a fake data source |
 | "Fixed" but the test did not run | Gradle up-to-date or build-cache hit | `--rerun`, `--no-build-cache`; check the test count in the report |
 | Compose UI test broke after moving to v2 `runComposeUiTest`, or asserts stale UI after an action | v2 uses `StandardTestDispatcher`: composition coroutines wait for the clock instead of running eagerly | `waitForIdle()` / `waitUntil { }` before asserting; `mainClock` for animations; gated fakes |
 | Maestro step fails on CI only, or a tap misses | Cold start longer than the default 7 s wait; tap during an animation | `extendedWaitUntil` with a timeout on that step; animations off on CI emulators; select by `id:` |
@@ -224,14 +210,7 @@ plugin reran it.
 
 | Mistake | Why it bites | Fix |
 |---|---|---|
-| Adding `delay(100)` before the assertion | Wins the race on your laptop, loses on CI | Control the dispatcher; advance virtual time |
-| Raising the Turbine or `runTest` timeout | The event still never arrives on slow runners | Find why it is not emitted |
-| Enabling a test retry plugin | Flakiness — and the production race — ship anyway | Fix the cause; keep retries off for unit tests |
 | Test dispatchers that do not share one scheduler (`setMain` inside the test body, a fresh `StandardTestDispatcher()` for an injected dispatcher) | Main, injected dispatchers and `runTest` run on different virtual clocks | `setMain` in `@BeforeTest` (then `runTest` adopts its scheduler); build injected dispatchers from `testScheduler` |
-| Collecting a `SharedFlow` after calling the action | The emission is already gone | Start the collector first |
-| Asserting every `StateFlow` value in order | Conflation drops values depending on timing | Assert what the UI needs: the settled state |
-| Proving the fix only on the JVM | The same `commonTest` also runs on Kotlin/Native | Loop the iOS task and the in-process repeat too |
-| Fixing only the test when production code races | Users hit the race the test found | Fix production code; keep the test |
 | Raising a global screenshot tolerance, or re-recording goldens until CI passes | Real visual regressions pass too | Remove the noise source; per-test tolerance with a reason; review diff images |
 | Wrapping a Maestro flow in `retry` or adding fixed waits everywhere | Hides the slow step and slows every run | `extendedWaitUntil` on the one slow step; fix animations and data |
 

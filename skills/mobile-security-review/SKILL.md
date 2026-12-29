@@ -233,16 +233,10 @@ report them here as `NOT RUN — out of scope, see kmp-dependency-security` unle
 
 | Mistake | Why it bites | Fix |
 |---|---|---|
-| Reading `src/main/AndroidManifest.xml` only | Libraries merge in exported components, permissions and network config | Review the merged release manifest |
-| "It's injected from CI, so it's secret" | Build-time injection keeps a value out of git, not out of the binary | Privileged secrets (and model API keys) stay on a server; the app gets short-lived tokens |
 | Reverting a committed secret | It stays in git history and in every build already shipped | Rotate it, then remove it |
-| Gating a bypass on a runtime flag | Remote config, stored settings and hidden menus are reachable in release | Compile it out: `src/debug`, `debugImplementation`, `#if DEBUG` |
 | Fixing pinning or TLS on one engine | Android uses OkHttp/the platform stack, iOS uses `URLSession` — configured separately | Check both engines for every transport finding |
 | Pinning with one pin and no expiry | The next certificate rotation locks every installed copy out | Backup pin, an expiry, or no pinning by decision |
 | Treating `allowBackup="false"` as complete | Device-to-device transfer still runs on some devices for apps targeting API 31+ | Exclude sensitive files in `dataExtractionRules` too |
-| Relying on `setContentCaptureEnabled(false)` | Ignored from target 37; on-device AI can read the screen | `FLAG_SECURE` on sensitive windows |
-| Calling `removeLaunchSecurityProtection()` to make a flow work | Re-opens the intent redirection Android 16 closed | Sanitize the nested intent; opt out only with a written reason |
-| Citing a MASWE id from a MASTG v2.0.0 test page, or a v1 test number | MASWE 1.0 renumbered; v1 tests are unmaintained — the reader lands on the wrong weakness | Lens ids or the current mas.owasp.org page; omit when unsure |
 | Treating LLM output as trusted | Prompt injection turns it into attacker-controlled HTML, URLs or tool calls | Escape and validate output; confirm state-changing tool calls |
 | Assuming Keychain items die with the app | They can survive uninstall and resume the previous user's session | First-launch check that clears the Keychain |
 | Logout that clears only the token | Databases, caches, WebView cookies, chat history and scheduled work keep the user's data | One shared logout that wipes every store |

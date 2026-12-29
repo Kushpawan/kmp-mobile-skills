@@ -178,17 +178,7 @@ follow it. Done when both apps start and resolve `NoteDraftStore`.
 
 ### 6. Fake it and test it
 
-```kotlin
-// commonTest
-class FakeNoteDraftStore : NoteDraftStore {
-    private val drafts = mutableMapOf<String, String>()
-    override fun read(noteId: String) = drafts[noteId]
-    override fun write(noteId: String, text: String) { drafts[noteId] = text }
-    override fun clear(noteId: String) { drafts.remove(noteId) }
-}
-```
-
-Every consumer of `NoteDraftStore` is tested in `commonTest` with the fake. Test the real
+Test every consumer of `NoteDraftStore` in `commonTest` with a hand-written fake. Test the real
 implementations only where their behaviour is the point: `iosSimulatorArm64Test` can use a throwaway
 `NSUserDefaults` suite; Android needs a host test with Robolectric or a device test. Done when the
 consumer's tests pass on both an Android and an iOS test task.
@@ -201,35 +191,8 @@ module declares.
 
 ## Smaller shapes
 
-```kotlin
-// expect fun — stateless, no fake needed
-// commonMain/.../Platform.kt
-expect fun platformName(): String
-// androidMain/.../Platform.android.kt
-actual fun platformName(): String = "Android ${android.os.Build.VERSION.SDK_INT}"
-// iosMain/.../Platform.ios.kt
-actual fun platformName(): String =
-    UIDevice.currentDevice.systemName() + " " + UIDevice.currentDevice.systemVersion
-```
-
-```kotlin
-// expect class + actual typealias — Beta, needs -Xexpect-actual-classes
-// commonMain
-expect class PlatformLock() {
-    fun lock()
-    fun unlock()
-}
-// androidMain: an existing JVM class with matching members
-actual typealias PlatformLock = java.util.concurrent.locks.ReentrantLock
-// iosMain
-actual class PlatformLock actual constructor() {
-    private val delegate = NSRecursiveLock()
-    actual fun lock() = delegate.lock()
-    actual fun unlock() = delegate.unlock()
-}
-```
-
-The lock is only an illustration of the syntax; `kotlinx.atomicfu` already ships multiplatform locks.
+`expect fun`, and `expect class` with an `actual typealias`, use ordinary Kotlin syntax. Classes are Beta
+and need this flag:
 
 ```kotlin
 // build.gradle.kts — only when the project accepts expect/actual classes.
@@ -270,13 +233,10 @@ Experimental (`-Xexplicit-context-arguments`); do not add that flag for a platfo
 | Why the suffix | Top-level declarations in `Platform.kt` compile to a JVM facade class `PlatformKt`; if same-named files in `commonMain` and `androidMain` both hold non-expect top-level code, the Android build fails with a duplicate JVM class name |
 | Package | An `actual` must be in the same package as its `expect` |
 | iOS location | `iosMain` (shared by `iosArm64`, `iosSimulatorArm64`, `iosX64`), not `iosArm64Main` |
-| Android location | `androidMain` |
-| Expect content | Signatures only, no bodies, no default implementations |
 | Platform imports | `android.*`, `java.*`, `platform.*` only in platform source sets |
 | iOS opt-ins | `ExperimentalForeignApi` for pointers and C interop; `BetaInteropApi` for some Objective-C helpers |
 | Context | Application context only, injected; never an `Activity` in a long-lived object |
 | Third-party iOS SDK | `swiftPMDependencies { swiftPackage(...) }`; Kotlin imports start with `swiftPMImport.`; Objective-C and `@objc` APIs only |
-| Screen size, scale, idiom in an iOS actual | From the caller's view, window scene or trait collection; never `UIScreen.mainScreen` or `userInterfaceIdiom` for layout |
 
 ## Verify
 
@@ -301,22 +261,9 @@ feature once; DI binding errors only show at runtime.
 
 | Mistake | Why it bites | Fix |
 |---|---|---|
-| `expect class` with many members where an interface would do | No fakes, one implementation per platform, Beta warnings | Interface + per-platform class + DI |
-| `actual` in a different package or with a different signature | "no actual declaration" for that target | Same package, same name, same parameter and return types |
-| iOS `actual` only in `iosArm64Main` | Device builds pass; simulator builds fail | Move it to `iosMain` |
-| `actual` only checked on Android | iOS failure surfaces on CI or a teammate's Mac | Compile `iosSimulatorArm64` before pushing |
-| Same file name in `commonMain` and `androidMain` | Duplicate JVM class name (`PlatformKt`) | Use the `.android.kt` / `.ios.kt` suffix |
-| Storing an `Activity` in a singleton actual | Memory leak and crashes after rotation | Keep `applicationContext`; see the Android reference for Activity-bound APIs |
-| `expect fun` that needs a `Context` | No way to pass it without a global | Switch to an interface with constructor injection |
-| Calling UIKit off the main thread | Undefined behaviour, Main Thread Checker reports, crashes | `withContext(Dispatchers.Main)` around UIKit calls |
-| Platform types in the common signature | Leaks into every caller; blocks other targets | Common types only; convert inside the actual |
-| Writing an abstraction the stdlib already has | Extra code to maintain on two platforms | Step 1: check stdlib and existing libraries first |
-| Kotlin cannot see a Swift-only API | Kotlin/Native calls Objective-C, not Swift-only symbols | Implement the interface in Swift; see the iOS reference |
 | Expecting SwiftPM import to expose a pure Swift API | It imports Objective-C APIs; Swift code is visible only through `@objc` | An `@objc` wrapper target in a local package, or a Swift-implemented interface |
 | Adding SwiftPM import next to an existing CocoaPods setup for one SDK | Two dependency managers for one app; Swift export does not support CocoaPods | Follow the existing one; migrate all pods in a separate task |
-| `-Xexpect-actual-classes` left inside the old `swiftExport { }` block | Kotlin 2.5's `export { swift { } }` has no compiler-argument API, so the warning returns or the build fails | Move the flag to `kotlin { compilerOptions { } }` |
 | `UIScreen.mainScreen.bounds`, `.scale` or `userInterfaceIdiom` deciding layout in an iOS actual | iOS 27 resizes iPhone apps on iPad and in iPhone Mirroring; `UIScreen.main` is deprecated since iOS 26 | Size from the caller's view or Compose constraints; scale from `traitCollection.displayScale` |
-| Context parameters on Kotlin below 2.4.0 | Not Stable there | Interface + constructor injection |
 
 ## Related skills
 
@@ -325,7 +272,6 @@ feature once; DI binding errors only show at runtime.
 - `kmp-swiftui-interop` and `kmp-testing-patterns` in this repo — the Swift side and the test side.
 - `kmp-toolchain-upgrade` — the Kotlin 2.5 bump that moves the Swift export block and this flag.
 - JetBrains [`kotlin-tooling-cocoapods-spm-migration`](https://github.com/Kotlin/kotlin-agent-skills/tree/main/skills/kotlin-tooling-cocoapods-spm-migration) — moving pods to `swiftPMDependencies`.
-- [chrisbanes/skills `kotlin-api-design`](https://github.com/chrisbanes/skills/tree/main/skills/kotlin-api-design) — API shape and KMP platform boundaries.
 - [Kotlin docs: expected and actual declarations](https://kotlinlang.org/docs/multiplatform/multiplatform-expect-actual.html),
   [hierarchical project structure](https://kotlinlang.org/docs/multiplatform/multiplatform-hierarchy.html),
   [context parameters](https://kotlinlang.org/docs/context-parameters.html) and

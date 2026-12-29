@@ -127,30 +127,8 @@ either platform, `android layout` (Android CLI) or `adb shell uiautomator dump` 
    }
    ```
 
-   ```kotlin
-   @Composable
-   fun NotesList(state: NotesUiState, onAction: (NotesAction) -> Unit, modifier: Modifier = Modifier) {
-       Box(modifier.fillMaxSize().testTag(NotesListTestTags.SCREEN)) {
-           LazyColumn {
-               items(state.notes, key = { it.id }) { note ->          // stable key AND stable tag
-                   NoteRow(
-                       note = note,
-                       onClick = { onAction(NotesAction.Open(note.id)) },
-                       // the tag goes on the node that receives the click, not on an inner Text
-                       modifier = Modifier.testTag(NotesListTestTags.row(note.id)),
-                   )
-               }
-           }
-           FloatingActionButton(
-               onClick = { onAction(NotesAction.Add) },
-               modifier = Modifier.align(Alignment.BottomEnd).testTag(NotesListTestTags.ADD_BUTTON),
-           ) {
-               // contentDescription is the spoken label: localised prose, not the ID
-               Icon(painterResource(Res.drawable.ic_add), contentDescription = stringResource(Res.string.add_note))
-           }
-       }
-   }
-   ```
+   Tag the node that receives the click, not an inner `Text`. A lazy row takes both `key = { it.id }` and
+   `testTag(NotesListTestTags.row(note.id))`.
 
    SwiftUI screens get a namespaced `enum`. Put it in a package (`public`) or in a file that belongs
    to both the app target and the UI-test target, so tests use the same constants:
@@ -256,9 +234,6 @@ either platform, `android layout` (Android CLI) or `adb shell uiautomator dump` 
 
 | Concept | Compose (Android and CMP) | SwiftUI / UIKit |
 |---|---|---|
-| Locator (tests) | `Modifier.testTag("id")` | `.accessibilityIdentifier("id")` |
-| Spoken label | `contentDescription` / `semantics { contentDescription = ... }` | `.accessibilityLabel(...)` |
-| Hint | `semantics { onClick(label = ...) }` (action label) | `.accessibilityHint(...)` |
 | Expose to UiAutomator / Appium / Maestro | `semantics { testTagsAsResourceId = true }` on a root (`androidMain`) | automatic |
 | Seen on iOS as | `accessibilityIdentifier` (Compose Multiplatform) | `accessibilityIdentifier` |
 | ID home | `<Screen>TestTags` object in `commonMain` | `enum AccessibilityID { enum <Screen> { ... } }` |
@@ -289,34 +264,12 @@ it was not inspected or exercised.
 
 | Mistake | Why it bites | Fix |
 |---|---|---|
-| ID placed in `contentDescription` / `accessibilityLabel` | Screen readers read it aloud; translations and copy edits break tests | Locator in `testTag` / `accessibilityIdentifier`; prose in the label |
-| No `testTagsAsResourceId` ancestor | UiAutomator, Appium and Maestro on Android see no `resource-id` | Set it once at the Activity root, and again in dialog or sheet windows |
-| `semantics { testTagsAsResourceId = true }` in `commonMain` | It is an Android API, so the common compile fails | `androidMain` host root, or an `expect`/`actual` modifier |
 | Appium `id` locator for a Compose tag | UiAutomator2 adds `<package>:id/`, so the bare tag never matches | Turn off ID autocompletion, or use a `UiSelector().resourceId(...)` (see reference) |
 | Appium `accessibility id` on Android for a `testTag` | On Android it matches `content-desc`, not the tag | Use `resource-id` on Android; `accessibility id` works on iOS |
-| Row ID built from the list index | Reordering or paging taps the wrong row silently | `row(note.id)` from a stable model ID |
 | Tag on an inner `Text` instead of the clickable node | The test taps a node that has no click action | Tag the node that has the click handler |
-| Identifier on a SwiftUI stack without `.contain` | Children may all inherit the same identifier | `.accessibilityElement(children: .contain)` first |
-| Inline ID strings at call sites | Renames drift between the app and the tests | Constants in `TestTags` / `AccessibilityID` |
-| Different schemes on Android and iOS | One cross-platform flow cannot drive both | One `<screen>_<element>_<role>` string per element |
 | ID parameters added to every design-system component | API noise; IDs end up inside components | Tag at the call site; add a sub-element ID parameter only for a documented QA need |
-| Assuming Appium sees a Compose Multiplatform `testTag` on iOS because the docs say so | Some teams report trees of bare `XCUIElementTypeOther`; locators then fail only on iOS | Inspect each screen in a real build first; report what the tool shows |
 | Using `a11y` (or `txt`) from `inspect_screen` as a Maestro `id:` | `a11y` is the label or content description, not the id | `id:` matches `rid` on Android and the identifier on iOS |
 | Treating a passing `performAccessibilityAudit()` as Nutrition Label support | The audit checks one screen state, automatically; labels need every common task done with the feature | Run the readiness checklist with the assistive technology turned on |
-
-## Review checklist
-
-1. Every new interactive element, screen root, dialog action, error, empty state and retry has an ID.
-2. IDs come from the screen's `TestTags` object or the `AccessibilityID` enum. No inline literals.
-3. IDs follow `<screen>_<element>_<role>` (or the project's existing scheme) and are identical across
-   platforms.
-4. Dynamic rows use a stable model ID. Lazy lists also use `key = { it.id }`.
-5. Locator and spoken label are separate, and labels are localised.
-6. Android: one `testTagsAsResourceId` root per window (activity, dialogs, sheets), set from
-   `androidMain`.
-7. SwiftUI: composite rows use `.accessibilityElement(children: .contain)`.
-8. Each new ID has been seen in an inspector, or found by a test, on each platform.
-9. iOS screens have an XCUITest accessibility audit, or a stated reason why not.
 
 ## Related skills
 

@@ -115,36 +115,9 @@ Done when every declared target has its line: compare `grep -oE "(ios(Arm64|Simu
 
 ### 3. Entities, DAOs and converters — `commonMain`
 
-```kotlin
-// commonMain — notes/data/local/NoteEntity.kt  (all Room imports come from androidx.room3.*)
-@Entity(tableName = "notes")
-data class NoteEntity(
-    @PrimaryKey val id: String,
-    val title: String,
-    val body: String,
-    @ColumnInfo(name = "updated_at") val updatedAtEpochMillis: Long,
-    @ColumnInfo(name = "is_pinned", defaultValue = "0") val isPinned: Boolean = false,
-)
-
-// commonMain — notes/data/local/NoteDao.kt
-@Dao
-abstract class NoteDao {
-    @Query("SELECT * FROM notes ORDER BY updated_at DESC")
-    abstract fun observeAll(): Flow<List<NoteEntity>>
-
-    @Upsert
-    abstract suspend fun upsertAll(notes: List<NoteEntity>)
-
-    @Query("DELETE FROM notes")
-    abstract suspend fun deleteAll()
-
-    @Transaction // one transaction: observers never see the empty table in between
-    open suspend fun replaceAll(notes: List<NoteEntity>) {
-        deleteAll()
-        upsertAll(notes)
-    }
-}
-```
+Use the usual Room annotations, imported from `androidx.room3.*`. Make a DAO an abstract class when it needs a
+`@Transaction open suspend fun`, for example a `replaceAll` that deletes and upserts: in one transaction,
+observers never see the empty table in between.
 
 - Every DAO function is `suspend` or returns `Flow` (or a type a registered DAO return type
   converter produces). Blocking DAO functions do not exist in Room 3.
@@ -184,19 +157,10 @@ fun databaseBuilder(context: Context): RoomDatabase.Builder<AppDatabase> {
 // iosMain — core/database/DatabaseBuilder.ios.kt
 fun databaseBuilder(): RoomDatabase.Builder<AppDatabase> =
     Room.databaseBuilder<AppDatabase>(name = documentDirectory() + "/$DATABASE_NAME")
-
-@OptIn(ExperimentalForeignApi::class)
-private fun documentDirectory(): String {
-    val url = NSFileManager.defaultManager.URLForDirectory(
-        directory = NSDocumentDirectory,
-        inDomain = NSUserDomainMask,
-        appropriateForURL = null,
-        create = false,
-        error = null,
-    )
-    return requireNotNull(url?.path) { "Documents directory unavailable" }
-}
 ```
+
+`documentDirectory()` is the path of `NSDocumentDirectory` from `NSFileManager.URLForDirectory`, which needs
+`@OptIn(ExperimentalForeignApi::class)`.
 
 Never use the `NSHomeDirectory()` root (not writable), `Library/Caches` or `tmp` (purged by the OS).
 `NSApplicationSupportDirectory` also works and stays out of the Files app; pass `create = true` for it.
@@ -293,12 +257,7 @@ converters all change. Change table, order of work, and Room 2.8 setup for proje
 
 | Item | Rule |
 |---|---|
-| Coordinates | `androidx.room3:room3-runtime`, `ksp` `androidx.room3:room3-compiler`, `androidx.sqlite:sqlite-bundled` |
-| Plugin | `androidx.room3`, `room3 { schemaDirectory("$projectDir/schemas") }`, committed |
 | KSP | `kspAndroid` + one `kspIos…` per iOS target (+ `kspJvm`, …); never `kspCommonMainMetadata`; no KAPT |
-| Driver | Mandatory. `BundledSQLiteDriver`; `Dispatchers.IO` with `import kotlinx.coroutines.IO` |
-| DAO shape | `suspend` or `Flow` (or a registered DAO return type) |
-| Converters | `@ColumnTypeConverter` + `@ColumnTypeConverters`; Paging via `room3-paging` converter |
 | iOS linker | Bundled: no `-lsqlite3`. Native: `-lsqlite3` on all binaries |
 | Targets | No `iosX64` artifacts in Room 3; `watchosArm32` dropped in 3.1.0-alpha04 |
 
@@ -325,14 +284,8 @@ and confirm the data is still there.
 
 | Mistake | Why it bites | Fix |
 |---|---|---|
-| KSP line missing for one target | Compiles; crashes on first database access on that platform | One `ksp<Target>` per declared target |
-| Room compiler on `kspCommonMainMetadata`, or KAPT | Misplaced generated code; Room 3 has no KAPT path | Platform KSP configurations only |
-| `room { }` with the `androidx.room3` plugin | Unknown extension; schemas not configured | `room3 { schemaDirectory(...) }` |
 | No `setDriver(...)` | Room 3 cannot build a database without a `SQLiteDriver` | `setDriver(BundledSQLiteDriver())` |
 | Mixed `androidx.room` and `androidx.room3` imports | They are separate libraries (different package, group and artifacts); a half-moved database does not compile or misbehaves | Move every import in the module in one change |
-| `@TypeConverter` / `@TypeConverters` in Room 3 code | Renamed in 3.0.0-rc01 | `@ColumnTypeConverter` / `@ColumnTypeConverters` |
-| DAO returns `PagingSource` with no converter registered | Room 3 no longer special-cases Paging | `room3-paging` + `@DaoReturnTypeConverters(PagingSourceDaoReturnTypeConverter::class)` |
-| `iosX64()` kept while moving to Room 3 | No `iosx64` artifacts; dependency resolution fails | Remove the target |
 | `-lsqlite3` with `BundledSQLiteDriver` | Two SQLite providers; observed: bundled copy dropped, `SQLITE_MISUSE` on iOS | Remove it; verify with `nm` |
 | Schema change without version bump or migration | `Room cannot verify the data integrity` or `A migration from N to M was required but not found` after an update | Bump `version`, add an auto or manual migration |
 

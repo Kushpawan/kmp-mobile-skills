@@ -225,16 +225,10 @@ Runner labels and Xcode selection come from `kmp-ci-github-actions`.
 | Need | Use |
 |---|---|
 | Fresh state | `launchApp: { clearState: true }` (iOS reinstalls the app; Keychain needs `clearKeychain: true`) |
-| Same flow, different ids per platform | `appId: ${APP_ID}` + `maestro test -e APP_ID=...` |
-| Element by test id | `tapOn: { id: save_note_button }` |
-| Nth of many | `id: note_row_.*` + `index: 0` |
-| Wait longer than ~7 s | `extendedWaitUntil: { visible: { id: ... }, timeout: 15000 }` |
-| Let a transition settle | `waitForAnimationToEnd: { timeout: 3000 }` |
 | Type | tap the field, then `inputText: ...`; clear with `eraseText` (50 chars default) |
 | Retry a small block | `retry: { maxRetries: 2, commands: [...] }` (0-3) |
 | Validate syntax | `maestro check-syntax a.yaml b.yaml` (`--format json`) |
 | Inspect the tree | MCP `inspect_screen`, or `maestro hierarchy` |
-| Select platform or device | `maestro --platform ios ...`, `maestro --device <id> ...` |
 
 **Breaking changes to know:**
 
@@ -266,18 +260,9 @@ maestro --platform ios test -e APP_ID=<ios bundle id> --format JUNIT --output bu
 
 | Mistake | Why it bites | Fix |
 |---|---|---|
-| No `testTagsAsResourceId` root on Android | Compose tags are not `resource-id`s; `id:` finds nothing | Set it at the Activity root and in dialog/sheet windows (`androidMain`) |
-| Selecting by visible text | Copy edits and translations break the flow; text differs per platform | `id:` from the shared `TestTags` constants |
-| Hardcoded `appId` | iOS bundle id often differs from the Android `applicationId` | `appId: ${APP_ID}` and `-e APP_ID=...` |
 | Using `namespace` or the Kotlin package as `appId` | Maestro needs the installed `applicationId` | Read `applicationId` (plus any `applicationIdSuffix`) |
-| Dots in ids | `id` is a regex, so `.` matches anything | snake_case ids, or escape `\.` |
 | `inputText` without tapping the field | Non-ASCII text on Android needs a focused field; iOS may type into the wrong field | `tapOn` the field id first |
-| Fixed sleeps or a `retry` around the whole flow | Slow and hides real app bugs | Polling asserts, `extendedWaitUntil`, small `retry` blocks only |
-| Flows depend on each other's data | Order changes or sharding break them | `clearState: true` and create the data inside the flow or a subflow |
 | `hideKeyboard` on iOS | No native API; Maestro swipes and may miss | Tap a neutral element by id, or tap the next field |
-| Running against a physical iPhone | Unsupported; fails early | iOS simulator, or mobile-mcp / Appium for real devices |
-| Treating MCP inline runs as the test suite | Nothing is saved or run in CI | Save the YAML under `.maestro/` and run it with `maestro test` |
-| `curl ... \| bash` in CI with no version | Unpinned, unreviewed code; behaviour changes between runs | Pinned release zip with checksum, or the Cloud action's `maestro-cli-version` |
 
 ## Related skills
 

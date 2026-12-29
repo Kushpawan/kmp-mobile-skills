@@ -1,6 +1,6 @@
 ---
 name: kmp-gradle-version-catalog
-description: Use when adding, upgrading or auditing dependencies and Gradle plugins in a Kotlin Multiplatform project - libs.versions.toml, [versions] [libraries] [plugins] [bundles], catalog entries for Room 3 (androidx.room3), the Koin compiler plugin or com.android.kotlin.multiplatform.library, "Could not resolve" or "No matching variant" for iosArm64, bumping the kotlin version key, one catalog shared across several repos (git submodule or published catalog), version drift, build-logic convention plugins, or includeBuild with dependencySubstitution for local library development.
+description: Use when adding, moving, upgrading or auditing dependencies and Gradle plugins in a Kotlin Multiplatform project - libs.versions.toml, versions hardcoded in build.gradle.kts that belong in the catalog, aliases and bundles, catalog entries for Room 3 (androidx.room3) or the Koin compiler plugin, "Could not resolve" or "No matching variant" for iosArm64, bumping the kotlin version key, one catalog shared across repos, version drift, build-logic convention plugins, or includeBuild with dependencySubstitution for local library development.
 license: Apache-2.0
 compatibility: Gradle 8+ Kotlin Multiplatform project. The drift script needs Python 3.11+ (standard library only, no network). iOS compile checks need macOS with Xcode. Optional lookups use the Android CLI with a running Android Studio, or klibs.io.
 metadata:
@@ -59,7 +59,7 @@ xcodebuild -version 2>/dev/null | head -1                       # macOS only: Xc
 | Room 2 (`androidx.room`) or Room 3 (`androidx.room3`); Koin with or without its compiler plugin | Keep the existing generation unless the user asks to move |
 | Convention plugins | Shared config belongs there, not copied into modules |
 | `includeBuild` + substitution flags | Local-library mode exists; know its property names |
-| Existing hardcoded versions in build files | Report them; do not add more |
+| Existing hardcoded versions in build files | Report them; do not add more. Asked to move them: Workflow C |
 
 ## Workflow A — Add a dependency
 
@@ -97,34 +97,8 @@ xcodebuild -version 2>/dev/null | head -1                       # macOS only: Xc
    versions. Entry forms, naming rules, BOMs and rich versions are in
    [references/catalog-syntax.md](references/catalog-syntax.md).
 
-   ```toml
-   [versions]
-   ktor = "<exact version>"
-
-   [libraries]
-   ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
-   ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
-   ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
-   ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
-   ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
-   ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
-
-   [bundles]
-   ktor-common = ["ktor-client-core", "ktor-client-content-negotiation", "ktor-serialization-kotlinx-json"]
-   ```
-
-4. **Wire it into the narrowest source set.**
-
-   ```kotlin
-   kotlin {
-       sourceSets {
-           commonMain.dependencies { implementation(libs.bundles.ktor.common) }
-           androidMain.dependencies { implementation(libs.ktor.client.okhttp) }   // engine per platform
-           iosMain.dependencies { implementation(libs.ktor.client.darwin) }
-           commonTest.dependencies { implementation(libs.ktor.client.mock) }
-       }
-   }
-   ```
+4. **Wire it into the narrowest source set:** platform engines and drivers in `androidMain` / `iosMain`, test
+   artifacts in `commonTest`.
 
    Use `api` only when the dependency's types appear in this module's public API (and therefore
    in an iOS `export`). Done when the module compiles for every target (Verify).
@@ -214,6 +188,10 @@ python3 scripts/catalog_drift.py gradle/libs.versions.toml --scan-gradle . --for
 python3 scripts/catalog_drift.py --help
 ```
 
+To move the hardcoded ones: keep every version exactly as it is, reuse an existing version key when the
+value matches, and convert plugins too (`kotlin("plugin.serialization") version "…"` becomes
+`alias(libs.plugins.…)`). Compare `./gradlew :shared:dependencies` before and after; nothing may change.
+
 Exit code 1 with `--fail-on-drift` makes it usable in CI. Never downgrade to resolve drift without
 asking; align on the highest version that every consumer has been built against.
 
@@ -253,19 +231,10 @@ the flag as `true`. Details and pitfalls are in the shared-catalogs reference.
 
 | Task | How |
 |---|---|
-| Library accessor | `ktor-client-core` → `libs.ktor.client.core`; `[bundles] ktor-common` → `libs.bundles.ktor.common` |
-| Plugin accessor | `libs.plugins.kotlinMultiplatform` in `plugins { alias(...) }` |
 | Version in Kotlin code | `libs.versions.android.minSdk.get().toInt()` |
 | Reserved alias words | `extensions`, `class`, `convention`; `bundles`, `versions`, `plugins` cannot start an alias |
-| Common-only dependency | `commonMain.dependencies { implementation(...) }` |
-| Platform-only dependency | `androidMain` / `iosMain` |
 | Test-only | `commonTest`; JVM-only test libraries (MockK, JUnit 5) go in `androidHostTest`, never `commonTest` |
 | BOM (Android only) | `androidMain.dependencies { implementation(project.dependencies.platform(libs.firebase.bom)) }` |
-| KSP | `add("ksp<Target>", libs.x.compiler)` for each target |
-| Android-KMP library plugin | `{ id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }` |
-| Room 3 | `androidx.room3:room3-runtime` / `room3-compiler`, plugin `androidx.room3` |
-| Koin compiler plugin | `{ id = "io.insert-koin.compiler.plugin", version.ref = "koin-plugin" }` |
-| Kotlin ↔ Xcode | 2.5.0 → 27.0; 2.4.x → 26.4 (re-check the compatibility guide) |
 | Latest version lookup | klibs.io / KMP Libraries Expert; `android studio version-lookup` |
 | Local library | `includeBuild` + `dependencySubstitution`, gated by `-Plocal.<lib>=true` |
 
@@ -293,20 +262,9 @@ Xcode project, and report the Xcode version used (`xcodebuild -version`) next to
 
 | Mistake | Why it bites | Fix |
 |---|---|---|
-| Android-only library in `commonMain` | iOS compilation fails with "No matching variant" or unresolved artifacts | `androidMain` plus an interface in common |
-| Version literal in `build.gradle.kts` | Drifts from the catalog; invisible to upgrades | Catalog entry with `version.ref` |
-| Compose compiler or serialization plugin on its own version key | Mismatched Kotlin compiler plugins fail the build after an upgrade | `version.ref = "kotlin"` |
-| Koin compiler plugin on `version.ref = "kotlin"` or expected from `koin-bom` | It has its own release line; the version may not exist | Separate `koin-plugin` key |
-| Using the Compose Multiplatform version for material3, navigation or lifecycle | Those artifacts have separate version lines; the version may not exist or may not match | Take each from the CMP release notes |
-| Bumping `kotlin` without checking Xcode locally and on CI | Each Kotlin/Native release supports one Xcode line; the iOS side breaks while Android stays green | Workflow B step 3; plan the set with `kmp-toolchain-upgrade` |
-| `androidx.room` and `androidx.room3` entries both in use | Two Room generations, two compilers and plugins | One generation; migrate with `kmp-room-database` |
-| Adding `com.android.library` to a KMP module on AGP 9 | The KMP plugin no longer works with it there | `com.android.kotlin.multiplatform.library`; migrate with the AGP 9 skill |
 | JVM-only test library in `commonTest` | iOS test compilation fails | Fakes in `commonTest`; JVM tools in `androidHostTest` |
 | Plugin versions requested per module instead of once in the root | "The Kotlin Gradle plugin was loaded multiple times in different subprojects", or "already on the classpath with an unknown version" when build-logic also provides it | `apply false` in root, versionless `alias` in modules |
 | A catalog named `libs` imported from a file while `gradle/libs.versions.toml` also exists | Gradle auto-imports the default file; calling `from` twice fails | One source: delete the stray file or rename one catalog |
-| KSP configured for some targets only | That target fails to compile, or crashes at runtime where generated code is looked up dynamically | One `ksp<Target>` line per target |
-| `includeBuild` always on | CI and teammates build unpublished code; releases differ from what was tested | Gate it with a property that defaults to off |
-| Upgrading Kotlin, AGP and CMP in one commit | A failure cannot be attributed | One axis per commit |
 | Accessing `libs.plugins.*` inside a precompiled script plugin's `plugins {}` | Not supported by Gradle | Binary convention plugins with `VersionCatalogsExtension` |
 
 ## Related skills
