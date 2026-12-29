@@ -2,7 +2,7 @@
 max_turns: 30
 timeout_seconds: 600
 allowed_tools: [Read, Glob, Grep, Edit, Write, Skill]
-tags: [benchmark, kmp-feature-module]
+tags: [benchmark, kmp-toolchain-upgrade]
 ---
 
 We just bumped this Kotlin Multiplatform project to Kotlin 2.5.0 and AGP 9.4.1. The build now warns

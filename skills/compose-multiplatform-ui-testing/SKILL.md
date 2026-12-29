@@ -40,7 +40,7 @@ eager execution is a flaky test waiting to happen.
 | Find out | Where to look | Follow it |
 |---|---|---|
 | Compose Multiplatform version | `gradle/libs.versions.toml` (`compose-multiplatform`, `composeMultiplatform`, `org.jetbrains.compose` plugin) | below 1.11: v1 API only; 1.11+: v2 |
-| Existing UI tests and their API | `grep -rn "runComposeUiTest\|createComposeRule" --include=*.kt` plus the import line | same entry point and helpers as the existing tests |
+| Existing UI tests and their API | `grep -rn "runComposeUiTest\|createComposeRule" --include=*.kt` plus the import line | same helpers and naming; the entry point follows the rule below |
 | Targets | `kotlin { }` block: `iosSimulatorArm64()`, `jvm()`, `wasmJs()`, `android {}` or `androidTarget()` | run every target that exists; do not add targets |
 | Android plugin | `com.android.kotlin.multiplatform.library` (with `kotlin { android {} }`) or legacy `com.android.library` + `androidTarget()` | device-test setup differs, see the reference |
 | Test tags | a `*Tags` / `*TestTags` object, `Modifier.testTag(` calls | reuse the constants; never type tag strings in tests |
@@ -50,10 +50,11 @@ eager execution is a flaky test waiting to happen.
 
 Rules that follow:
 
-- **CMP below 1.11, or the module's tests use v1:** keep `androidx.compose.ui.test.runComposeUiTest`
-  for consistency and tell the user v1 is deprecated from 1.11. Migrate only as its own change
-  (checklist in [references/setup-and-targets.md](references/setup-and-targets.md#migrating-v1-to-v2)).
-- **CMP 1.11+ and no UI tests yet:** use `androidx.compose.ui.test.v2.runComposeUiTest`.
+- **CMP 1.11+:** every new test file imports `androidx.compose.ui.test.v2.runComposeUiTest`, also when
+  older tests in the module still use v1. The two can live side by side, one entry point per file.
+  Leave the v1 files as they are, tell the user v1 is deprecated, and migrate them only as a separate
+  change (checklist in [references/setup-and-targets.md](references/setup-and-targets.md#migrating-v1-to-v2)).
+- **CMP below 1.11:** v2 does not exist; use `androidx.compose.ui.test.runComposeUiTest`.
 - Never add a second UI-test style (JUnit `createComposeRule` in `jvmTest` next to common tests)
   unless the project already uses it for desktop-only tests.
 
@@ -85,18 +86,10 @@ The notes example keeps its tags in one `TestTags` object (`notes_list`, `note_r
 `empty_state`, `add_note_button`, `editor_*`). Tests read the constants, never literal strings.
 
 ```kotlin
+import androidx.compose.ui.test.v2.runComposeUiTest   // CMP 1.11+; below 1.11 drop ".v2"
+
 @OptIn(ExperimentalTestApi::class)
 class NotesListContentTest {
-
-    @Test
-    fun should_showEmptyState_when_thereAreNoNotes() = runComposeUiTest {
-        setContent {
-            AppTheme { NotesListContent(state = NotesListUiState(isLoading = false), onAddNote = {}, onOpenNote = {}) }
-        }
-
-        onNodeWithTag(TestTags.EMPTY_STATE).assertIsDisplayed()
-        onNodeWithTag(TestTags.NOTES_LIST).assertDoesNotExist()
-    }
 
     @Test
     fun should_openNote_when_rowIsClicked() = runComposeUiTest {
@@ -128,30 +121,9 @@ class NotesListContentTest {
 
 ### 4. Write one screen test with the ViewModel and a fake repository
 
-```kotlin
-@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
-class NoteEditorScreenTest {
-    private val repository = FakeNoteRepository()
-
-    @BeforeTest fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher()) // viewModelScope runs eagerly
-    @AfterTest fun tearDown() = Dispatchers.resetMain()
-
-    @Test
-    fun should_saveNoteAndClose_when_saveIsClicked() = runComposeUiTest {
-        var done = false
-        val viewModel = NoteEditorViewModel(noteId = 0L, repository = repository)
-        setContent { AppTheme { NoteEditorScreen(noteId = 0L, onDone = { done = true }, viewModel = viewModel) } }
-
-        onNodeWithTag(TestTags.EDITOR_TITLE_FIELD).performTextInput("Groceries")
-        onNodeWithTag(TestTags.EDITOR_BODY_FIELD).performTextInput("Milk, eggs")
-        onNodeWithTag(TestTags.SAVE_NOTE_BUTTON).performClick()
-        waitForIdle()
-
-        assertEquals(listOf("Groceries"), repository.saved.map { it.title })
-        assertTrue(done)
-    }
-}
-```
+Install `Dispatchers.setMain(UnconfinedTestDispatcher())` in `@BeforeTest` (`resetMain()` in `@AfterTest`), render
+the screen with the real ViewModel and a fake repository, type and click by tag, call `waitForIdle()`, then assert
+what the fake saved and that the navigation callback ran.
 
 - Pass the ViewModel in (the screen's default `koinViewModel()` is then unused). If the screen has
   no such parameter, start Koin with a test module and `stopKoin()` in `@AfterTest`.
@@ -206,12 +178,7 @@ Run the task per target (Quick reference). A UI test that ran only on the JVM is
 | `androidx.compose.ui.test.v2.runComposeUiTest { }` | entry point, CMP 1.11+; Experimental, keep `@OptIn(ExperimentalTestApi::class)` |
 | `androidx.compose.ui.test.runComposeUiTest { }` | v1, `UnconfinedTestDispatcher`; deprecated from 1.11 |
 | `ComposeUiTestConfig(effectContext, runTestContext, testTimeout)` | 1.13+ configuration object; on iOS, desktop and web setting `inputMode`, `failurePolicy` or `boundsAssertionTolerance` throws |
-| `setContent { }` | exactly once per test |
-| `waitForIdle()` / `awaitIdle()` / `runOnIdle { }` | settle composition, measure, layout |
-| `mainClock.advanceTimeBy(ms)`, `autoAdvance`, `advanceTimeByFrame()` | Compose time |
 | `waitUntil { }`, `waitUntilExactlyOneExists(matcher)`, `waitUntilDoesNotExist(matcher)` | wall-clock polling |
-| `performTextInput`, `performTextReplacement`, `performTextClearance`, `performImeAction` | text fields |
-| `assertIsDisplayed`, `assertDoesNotExist`, `assertIsEnabled`, `assertIsNotEnabled`, `assertTextEquals` | assertions |
 | `awaitPendingResourceStateLoads()` (`org.jetbrains.compose.resources`, CMP 1.13+, `@ExperimentalResourceApi`) | web only: wait for async resource loads, then `waitForIdle()`. A no-op on blocking platforms |
 
 ### Limits outside Android (iOS, desktop, web)
@@ -234,7 +201,7 @@ Run the task per target (Quick reference). A UI test that ran only on the JVM is
 ./gradlew :shared:jvmTest --tests "com.example.app.notes.*"                 # if there is a jvm() target
 ./gradlew :shared:assembleAndroidDeviceTest                                  # compiles the device-test APK, no device needed
 ./gradlew :shared:connectedAndroidDeviceTest                                 # device or emulator running (legacy: connectedAndroidTest)
-grep -rn "import androidx.compose.ui.test.runComposeUiTest" shared/src/commonTest   # empty on CMP 1.11+ unless the project chose v1
+grep -rn "import androidx.compose.ui.test.runComposeUiTest" shared/src/commonTest   # on CMP 1.11+: only files that already used v1
 ```
 
 Report each line as **PASS**, **FAIL** (first failing test and its message) or **NOT RUN** with the
@@ -248,15 +215,9 @@ test that fails once is flaky (`kmp-flaky-test-triage`).
 |---|---|---|
 | Asserting a callback list or fake right after `performClick` | v2 queues work; the assertion runs before the click is processed | `waitForIdle()` (or `runOnIdle { }`) before reading non-Compose state |
 | Porting v1 tests by changing only the import | v1 ran effects eagerly; v2 does not | add `waitForIdle()` / `mainClock.advanceTimeBy` where results come from coroutines |
-| Expecting `waitForIdle()` to finish a `delay` | idleness ignores delayed coroutines | `mainClock.advanceTimeBy(ms)` |
-| Block body `fun t() { runComposeUiTest { } }` or code after it | the `TestResult` is dropped; on web the test ends before it runs | `fun t() = runComposeUiTest { ... }` |
 | Running common UI tests with `testAndroidHostTest` / IDE Android local config | not supported; nothing runs or the run fails | `connectedAndroidDeviceTest` (legacy: `connectedAndroidTest`) on a device |
 | `withDeviceTest {}` without `sourceSetTreeName = "test"` | `androidDeviceTest` does not see `commonTest`; zero Android UI tests | `withDeviceTestBuilder { sourceSetTreeName = "test" }` |
-| Locating by text | breaks on translation, truncation, Dynamic Type | constants from the shared `TestTags` object |
-| No `Dispatchers.setMain` in a screen test | `viewModelScope` never runs on iOS; JVM throws "Module with the Main dispatcher is missing" | set an Unconfined or Standard test dispatcher |
 | Sharing one scheduler between `runTestContext` and `effectContext` | rejected by the API contract | keep them separate; give only Main your own dispatcher |
-| `DeviceConfigurationOverride` in a common test | throws on iOS, desktop and web | CompositionLocals or a parameter |
-| Real repository, network or database in UI tests | slow, order-dependent, fails offline | hand-written fake in `commonTest` |
 
 ## Related skills
 

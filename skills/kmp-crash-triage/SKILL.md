@@ -164,9 +164,6 @@ Write the failing test first (see `mobile-bug-fix` step 5). Crash-specific patte
 
 ### 8. Guard
 
-- After release, watch crash-free users/sessions for the fixed version in Play vitals, Organizer or
-  the reporter; confirm the signature stops for the new build.
-- Record the handled failure as a non-fatal through the reporter so it stays visible.
 - If the stack was unreadable, fix symbol and mapping upload now and verify one symbolicated test
   crash from a release-configured build before the next release.
 - On iOS, if Kotlin crashes arrive as bare `abort()` stacks, add CrashKiOS (Crashlytics or Bugsnag)
@@ -226,12 +223,6 @@ and the other platform still works on the same path.
 
 | Mistake | Why it bites | Fix |
 |---|---|---|
-| Retracing with the latest `mapping.txt` | Each build has its own mapping; names come out plausible and wrong | Archive the mapping per release; use the one for the crashed build |
-| Using a dSYM without checking the UUID | Symbols resolve to wrong functions | `dwarfdump --uuid` must match the report |
-| Reading the top `Exception`, not the last `Caused by:` | The top is often a wrapper (`RuntimeException`, `InvocationTargetException`) | Read to the deepest cause |
-| Treating the iOS crashed thread as the throw site | For Kotlin exceptions it is the Swift→Kotlin call site | Use the Kotlin stack from the console or the reporter |
-| Fixing with `try/catch` around the call site | Hides the bug; in coroutines also eats `CancellationException` | Fix the producer; rethrow cancellation |
-| Assuming iOS behaves like Android for exceptions | Android crashes with a JVM trace; Kotlin/Native aborts at the boundary | Design the Swift-facing API to return errors |
 | Converting `.ips` JSON numbers directly | `base` and `imageOffset` are decimal in JSON | Convert to hex before `atos`; or use `xcrun crashlog` |
 | Treating every `REASON_OTHER` exit as a memory-limiter kill | Many exits share that reason | Match `REASON_MEMORY_LIMITER` (API 37.2+), or `MemoryLimiter:AnonSwap` in the description |
 | Writing new crash collection on MetricKit APIs marked for deprecation | Apple is rebuilding MetricKit (WWDC26) | Check Apple's current MetricKit docs first; keep existing collection working |

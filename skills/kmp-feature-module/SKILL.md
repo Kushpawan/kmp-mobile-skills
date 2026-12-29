@@ -161,16 +161,8 @@ feature has them; a screen that only navigates needs neither.
 
 ### 5. Add the DI module
 
-Each feature exposes one DI module and registers nothing globally. Koin example:
-
-```kotlin
-// feature/notes/logic/src/commonMain/kotlin/com/example/app/feature/notes/di/NotesModule.kt
-val notesModule = module {
-    singleOf(::NotesRepositoryImpl) bind NotesRepository::class
-    factoryOf(::ObserveNotesUseCase)
-    viewModelOf(::NotesListViewModel)   // org.koin.core.module.dsl, from koin-core-viewmodel
-}
-```
+Each feature exposes one DI module (with Koin, `val notesModule = module { … }`; `viewModelOf` comes from
+`koin-core-viewmodel`) and registers nothing globally.
 
 Register it where the app builds its graph — `startKoin { modules(appModule, notesModule) }` or an
 aggregating `module { includes(notesModule) }`. In Shape B the iOS app starts the same graph through
@@ -183,27 +175,9 @@ Done when the app module lists `notesModule`. A missing registration is a runtim
 The feature owns its destinations; the host adds one line per feature. Cross-feature navigation goes
 through callbacks that the app wires, never through another feature's route type.
 
-```kotlin
-// Shape A: feature module. Shape B: the :ui module.
-@Serializable data object NotesListRoute
-@Serializable data class NoteDetailRoute(val noteId: String)
-
-fun NavGraphBuilder.notesGraph(navController: NavController, onOpenProfile: () -> Unit) {
-    composable<NotesListRoute> {
-        NotesListScreen(
-            onNoteClick = { noteId -> navController.navigate(NoteDetailRoute(noteId)) },
-            onProfileClick = onOpenProfile,
-        )
-    }
-    composable<NoteDetailRoute> { NoteDetailScreen(onBack = { navController.popBackStack() }) }
-}
-
-// App NavHost — the only place that knows two features exist.
-NavHost(navController = navController, startDestination = NotesListRoute) {
-    notesGraph(navController = navController, onOpenProfile = { navController.navigate(ProfileRoute) })
-    profileGraph(navController = navController)
-}
-```
+Expose one `NavGraphBuilder.notesGraph(navController, onOpenProfile: () -> Unit)` with `@Serializable` routes
+(Shape A: in the feature module; Shape B: in `:ui`). The app's `NavHost` is the only place that knows two
+features exist.
 
 If the project uses Navigation 3, Decompose or Voyager, follow its existing registration pattern
 instead; the callback rule still holds. Done when the host compiles with the new line.
@@ -294,13 +268,9 @@ done
 |---|---|---|
 | Plugins | KMP, Android KMP library, Compose MP, Compose compiler | `:logic`: KMP, Android KMP library. `:ui`: plus Compose |
 | Android block | `kotlin { android { namespace; compileSdk; minSdk } }` + opt-ins it needs | same in each module |
-| Preview tooling | `"androidRuntimeClasspath"(...)` | same, in `:ui` |
 | iOS targets | same as consumers | `:logic` only; `:ui` is Android-only |
-| `binaries.framework` | no (unless iOS links this module) | no; the umbrella has it |
 | Umbrella edits | none, unless Swift calls it | `api(project(...))` **and** `export(project(...))` (Swift export: `api` only) |
 | Android app edit | via the module that hosts the NavHost | `implementation(project(":feature:<name>:ui"))` |
-| DI | `val <name>Module` registered in the app graph | same, in `:logic`; UI-only bindings in `:ui` |
-| Navigation | `NavGraphBuilder.<name>Graph(...)` | same, in `:ui` |
 
 ## Verify
 
@@ -332,16 +302,7 @@ Then run the feature-boundary check above, and build the iOS app in Xcode if a s
 | Compose dependency in a `:logic` module | The SwiftUI-facing framework drags in Compose, or exposes Compose types Swift cannot use | Keep Compose in `:ui`; put state the UI needs on the state class |
 | Feature imports another feature | Coupled builds, cycles, internal APIs leak | Callbacks, `:core:` types, or an interface bound by the app |
 | New module declares different iOS targets than its consumer | `No matching variant` / could not resolve for `iosX64` or similar | Copy the target list from the consuming module |
-| `binaries.framework` in every feature module | Extra link tasks and framework files nobody ships | Frameworks only where iOS links |
 | Two Kotlin frameworks linked into one iOS app | Each carries its own Kotlin runtime; shared types are not the same type in Swift | One umbrella framework per app |
-| New module on `androidTarget()` + `com.android.library` when siblings use the Android-KMP plugin | Deprecated in Kotlin 2.5 on every AGP version; AGP 9 needs legacy opt-outs that AGP 10 removes | `com.android.kotlin.multiplatform.library` + `kotlin { android { } }` |
-| `androidLibrary { }` copied from an older guide | Deprecated since AGP 9.1.0-alpha09; scheduled for removal | Rename the block to `android { }` (AGP 8.12+) |
-| Forgot `withHostTest {}` with the AGP KMP plugin | `androidHostTest` sources silently never compile or run | Enable host tests in `kotlin { android { } }` |
-| Compose resources without `androidResources { enable = true }` | Builds, then fails at runtime on Android | Enable Android resources in that module |
-| Reading `BuildConfig` in a library module | The AGP KMP library plugin generates none | Inject config from the app module |
-| `debugImplementation(ui-tooling)` in a KMP module | The plugin has no build types, so there is no debug configuration | `"androidRuntimeClasspath"(libs.compose.ui.tooling)` |
-| `consumer-rules.pro` present but never published | The new plugin ships consumer keep rules only on request; the app's R8 strips reflected classes | `optimization { consumerKeepRules.apply { publish = true; file(...) } }` |
-| Swift export and an Objective-C framework linked into one Xcode target | Two Kotlin runtimes in one app | One interop mode per Xcode target |
 | DI module never registered | Runtime `NoDefinitionFoundException` on first screen open | Add it to the app graph in step 5 |
 
 ## Related skills

@@ -7,6 +7,55 @@ skill is a patch release, and renaming or removing a skill is a major release.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-29
+
+Fixes for what the December benchmark showed: three skills that never loaded, two cases that failed with
+and without the pack, and long skills that gave no measurable lift.
+
+### Fixed
+
+- `kmp-data-layer`, `kmp-gradle-version-catalog` and `kmp-toolchain-upgrade`: rewrote the descriptions around
+  what a developer reports (an error after leaving the screen, versions hardcoded in `build.gradle.kts`,
+  an `androidTarget()` deprecation warning), so the skills load for those requests.
+- `compose-multiplatform-ui-testing`: on Compose Multiplatform 1.11 and later, every new test file uses the v2
+  `runComposeUiTest`, even when older tests in the module still use v1. The old advice was to follow the
+  project, which kept new tests on the deprecated API.
+- `kmp-gradle-version-catalog`: added steps to move hardcoded versions into the catalog without changing them.
+- `kmp-toolchain-upgrade`: added short steps to move one library module off `androidTarget()` for projects
+  without the JetBrains migration skill.
+
+### Changed
+
+- Shortened 14 benchmarked skills that showed no lift, by 13% (36,137 to 31,413 words). Removed ordinary Kotlin,
+  Compose and Koin code, and rows that repeated a rule stated earlier in the same skill. Version facts, project
+  checks and safety rules stay.
+- Benchmark: two graders rejected correct fixes and were corrected. `token-in-userdefaults` failed any mention of
+  `NSUserDefaults`, including reading and deleting the old token; `cancellation-swallowed` failed a comment
+  before `throw`. `agp9-android-kmp-plugin` is now assigned to `kmp-toolchain-upgrade`. Scores for these cases
+  cannot be compared directly with December.
+
+### Benchmark results
+
+19 cases, 3 runs per arm, Claude Code 2.1.304, 29 December 2026. December figures are from 12 December.
+
+| | 12 December | 29 December |
+|---|---|---|
+| Mean score with the pack | 0.94 | 0.97 |
+| Mean score without it | 0.88 | 0.91 |
+| Runs where the expected skill loaded | 44 of 57 | 54 of 57 |
+| Cost of the runs with / without the pack | $15.05 / $6.66 | $15.90 / $6.50 |
+
+- The pack beats no pack in 3 of 19 cases, up from 2: `swift-export-dsl` (1.00 against 0.20),
+  `compose-ui-test-v2` (1.00 against 0.33) and `ci-xcode27-runner` (1.00 against 0.75).
+- The gap between the arms did not grow (0.06 both times). Part of the rise in both arms comes from the
+  corrected graders. The three skills that now load did not raise a score: the model already solves those cases.
+- Shorter skills did not make runs cheaper.
+- `ios-x64-room3` fell from 1.00 to 0.89: `iosX64` was still in the build file in one of three runs. It did not
+  happen again in two more runs, and the cause is not known.
+- `token-in-userdefaults` scored 0.56 with a shortened `kmp-secure-storage`: two of three runs had no Keychain
+  code in the expected file. Three more runs with the same text passed, so the cause is not proven. The
+  shortening was undone, and this release ships the full text, which passed 3 of 3. The 0.97 mean includes the 0.56.
+
 ## [0.3.0] - 2026-12-29
 
 One new skill, and fixes found when a downstream project reviewed 0.2.1.

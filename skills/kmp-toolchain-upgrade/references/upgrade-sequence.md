@@ -81,6 +81,19 @@ Skip any step the project already satisfies. One step per commit, build check af
 | Xcode | CI `runs-on` / `xcode-select`, `.xcode-version` if present | iOS framework link and Xcode project build |
 | Kotlin minor | catalog `kotlin`, Swift export block, plugin versions | full check, both platforms, Xcode build |
 
+**One library module off `androidTarget()`** (AGP 8.12+), when the JetBrains migration skill is not
+installed:
+
+1. Catalog: add the plugin id `com.android.kotlin.multiplatform.library` with the existing `agp` version
+   key. Declare it with `apply false` in the root build file if the other plugins are declared there.
+2. Module: replace the `com.android.library` alias with it, delete `androidTarget()` and the top-level
+   `android { }` block, and move `namespace`, `compileSdk` and `minSdk` into `kotlin { android { } }`.
+3. Turn on what the module uses, because all of it is off by default: `withHostTest {}`,
+   `withDeviceTest {}`, `androidResources { enable = true }`, `withJava()`.
+4. Rename `src/androidUnitTest` to `src/androidHostTest`. Build types, flavours and `BuildConfig` do not
+   exist in this plugin; pass those values in from the app.
+5. Leave the iOS targets alone, then run the Android assemble and an iOS compile.
+
 ## 4. AGP 10 readiness
 
 AGP 10 has no release date: Google says it "is to be determined because AGP 10.0 depends on Gradle

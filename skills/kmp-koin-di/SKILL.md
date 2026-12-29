@@ -88,18 +88,10 @@ koin-test = { module = "io.insert-koin:koin-test" }
 koin-compiler = { id = "io.insert-koin.compiler.plugin", version.ref = "koin-plugin" }
 ```
 
-```kotlin
-// shared/build.gradle.kts — plus plugins { alias(libs.plugins.koin.compiler) }; no per-target setup
-kotlin.sourceSets {
-    commonMain.dependencies {
-        implementation(project.dependencies.platform(libs.koin.bom))
-        implementation(libs.koin.core)
-        implementation(libs.koin.compose.viewmodel)   // only with Compose UI; add koin-compose for koinInject()
-    }
-    androidMain.dependencies { implementation(libs.koin.android) }
-    commonTest.dependencies { implementation(libs.koin.test) }
-}
-```
+In `shared/build.gradle.kts` apply `alias(libs.plugins.koin.compiler)`; there is no per-target setup. `commonMain`
+gets the BOM through `project.dependencies.platform(libs.koin.bom)`, `koin-core`, and `koin-compose-viewmodel`
+only with Compose UI (`koin-compose` for `koinInject()`). `androidMain` gets `koin-android`, `commonTest` gets
+`koin-test`.
 
 Add `koin-annotations` for the Annotations style or `@InjectedParam` in DSL. Apply the plugin in
 every module that declares definitions ([multi-module](references/kmp-variants.md#3-multi-module-builds-and-the-plugin)).
@@ -178,12 +170,6 @@ class ProfileViewModel(
     @InjectedParam private val profileId: String,    // passed with parametersOf; checked by the plugin
     private val getProfile: GetProfileUseCase,
 ) : ViewModel()
-
-@Composable
-fun ProfileRoute(profileId: String, viewModel: ProfileViewModel = koinViewModel { parametersOf(profileId) }) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    ProfileScreen(state = state, onRetry = viewModel::retry)
-}
 ```
 
 - Import `org.koin.compose.viewmodel.koinViewModel`; in a navigation destination it lives as long
@@ -212,9 +198,7 @@ build with the plugin, a JVM `verify()` test without it. Detail: [references/tes
 | Shared start | `initKoin(config)` in `commonMain`: `startKoin { includes(config); modules(appModule) }` |
 | Android / iOS start | `initKoin { androidContext(this@App) }` · `KoinIosKt.doInitKoinIos()` in `App.init` |
 | Platform bindings | `expect fun platformModule(): Module`, included by `appModule` |
-| ViewModel | `viewModel<T>()` (plugin) or `viewModelOf(::T)`; `koinViewModel()` in Compose |
 | Graph check | Build (plugin) · `verify()` JVM test (no plugin) |
-| Test fake | `koinApplication { modules(appModule, testOverrides) }` |
 
 ## Verify
 
@@ -237,15 +221,10 @@ grep -rn "startKoin" --include=*.kt . | grep -v Test    # exactly one production
 
 | Mistake | Why it bites | Fix |
 |---|---|---|
-| `startKoin` in the `Application` and in a shared helper | `KoinApplicationAlreadyStartedException` | One `initKoin`; platforms call it |
-| Swift calls shared code before `doInitKoinIos()` | `KoinApplication has not been started`, iOS only | Start in `App.init` / `didFinishLaunching` |
 | Logger or platform holder initialised after `startKoin` | Early-built instances crash or log unredacted | Platform init, logger, then Koin |
-| `verify()` / `checkModules()` tests beside the plugin | Duplicate the build check; `checkModules()` is deprecated | Build plus "check that the check runs" |
 | `modules(*list)` or `modules(if (debug) a else b)` | Graph check skipped (`KOIN-W003`) | Pass the module directly |
 | Plugin only on the app module | Feature definitions invisible to the check | Apply it to every module with definitions |
 | `single<T>()` where the plugin is not applied | Compiles, then `NotImplementedError` | Apply the plugin to that module |
-| MockK-based Koin tests in `commonTest` | MockK does not run on iOS | Hand-written fakes in an override module |
-| Tests share a started Koin | Order-dependent failures | `koinApplication { }`, or `stopKoin()` in `@AfterTest` |
 
 ## Related skills
 

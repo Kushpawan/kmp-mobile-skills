@@ -55,7 +55,7 @@ In Claude Code you can also call a skill directly, e.g. `/kmp-mobile-skills:kmp-
 |---|---|---|
 | [`kmp-expect-actual`](skills/kmp-expect-actual/SKILL.md) | android + ios | Kotlin Multiplatform shared code needs a platform API or platform-specific behaviour - expect/actual declarations, a missing or "no corresponding actual declaration"… |
 | [`kmp-feature-module`](skills/kmp-feature-module/SKILL.md) | android + ios | adding a new feature or library module to a Kotlin Multiplatform project - "create a module", "modularize this feature", a :feature module, settings.gradle.kts include… |
-| [`kmp-gradle-version-catalog`](skills/kmp-gradle-version-catalog/SKILL.md) | android + ios | adding, upgrading or auditing dependencies and Gradle plugins in a Kotlin Multiplatform project - libs.versions.toml, [versions] [libraries] [plugins] [bundles], catalog… |
+| [`kmp-gradle-version-catalog`](skills/kmp-gradle-version-catalog/SKILL.md) | android + ios | adding, moving, upgrading or auditing dependencies and Gradle plugins in a Kotlin Multiplatform project - libs.versions.toml, versions hardcoded in build.gradle.kts that… |
 | [`kmp-toolchain-upgrade`](skills/kmp-toolchain-upgrade/SKILL.md) | android + ios | upgrading, or planning to upgrade, a Kotlin Multiplatform toolchain - Kotlin 2.5, Compose Multiplatform 1.13, AGP 9.x or AGP 10, the Gradle wrapper, JDK 17, Xcode 27 or… |
 
 ### UI
@@ -74,7 +74,7 @@ In Claude Code you can also call a skill directly, e.g. `/kmp-mobile-skills:kmp-
 | Skill | Platforms | Use it when |
 |---|---|---|
 | [`kmp-api-endpoint`](skills/kmp-api-endpoint/SKILL.md) | android + ios | adding, wiring or fixing one REST endpoint in a Kotlin Multiplatform shared module — "add a GET/POST/PUT/DELETE call", "integrate this API", "call /orders from shared… |
-| [`kmp-data-layer`](skills/kmp-data-layer/SKILL.md) | android + ios | designing, adding or refactoring the data layer of a Kotlin Multiplatform app in commonMain — Ktor HttpClient setup, DTOs and kotlinx.serialization, repositories and… |
+| [`kmp-data-layer`](skills/kmp-data-layer/SKILL.md) | android + ios | building, refactoring or fixing the networking and data layer in commonMain of a Kotlin Multiplatform app — a safeApiCall or ApiResult wrapper, Ktor HttpClient, DTOs and… |
 | [`kmp-koin-di`](skills/kmp-koin-di/SKILL.md) | android + ios | wiring Koin dependency injection across a Kotlin Multiplatform app - commonMain vs androidMain/iosMain platform modules, initKoin or doInitKoin called from Swift… |
 | [`kmp-room-database`](skills/kmp-room-database/SKILL.md) | android + ios | adding, configuring, upgrading or debugging Room in a Kotlin Multiplatform project — Room 3 (androidx.room3, room3 Gradle plugin, @ColumnTypeConverter, room3-paging)… |
 | [`kmp-secure-storage`](skills/kmp-secure-storage/SKILL.md) | android + ios | storing access tokens, refresh tokens, API keys or other secrets from Kotlin Multiplatform shared code — Android Keystore, a replacement for deprecated… |
