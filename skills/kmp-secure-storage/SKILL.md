@@ -231,11 +231,14 @@ class RestoreCredentialCleaner(private val credentialManager: CredentialManager)
     override val name = "restore credential"
 
     override suspend fun clearSessionData() {
-        // First, so that a failure of the second call cannot leave the restore key behind.
-        credentialManager.clearCredentialState(
-            ClearCredentialStateRequest(ClearCredentialStateRequest.TYPE_CLEAR_RESTORE_CREDENTIAL),
-        )
-        credentialManager.clearCredentialState(ClearCredentialStateRequest())
+        // finally: a failure of one call must not skip the other. LogoutUseCase logs the failure.
+        try {
+            credentialManager.clearCredentialState(
+                ClearCredentialStateRequest(ClearCredentialStateRequest.TYPE_CLEAR_RESTORE_CREDENTIAL),
+            )
+        } finally {
+            credentialManager.clearCredentialState(ClearCredentialStateRequest())
+        }
     }
 }
 ```
