@@ -157,7 +157,8 @@ compatibility table lists it.
 |---|---|
 | `python3 scripts/toolchain_report.py --detect --format table` | Human-readable pins and findings |
 | `python3 scripts/toolchain_report.py --xcode "$(xcodebuild -version)" --jdk 17` | JSON, Xcode and JDK passed in (CI or another Mac) |
-| `python3 scripts/toolchain_report.py --fail-on blocker` | Exit 1 when a blocker remains |
+| `python3 scripts/toolchain_report.py --fail-on blocker` | Exit 1 when a blocker remains, 2 when no Kotlin version was found |
+| `python3 scripts/toolchain_report.py --catalog path/to/libs.versions.toml` | The catalog is not at `gradle/libs.versions.toml` |
 | `python3 scripts/toolchain_report.py --help` | All options and exit codes |
 
 ## Verify

@@ -148,10 +148,14 @@ jobs:
 Adjust module names, APK path, scheme, app name and simulator name to what Step 0 found. Keep
 `timeout-minutes` so a hung simulator does not burn a macOS runner for six hours.
 
+The uploaded folder holds screenshots, view hierarchies and logs, and anyone who can read the repository's
+Actions runs can download it. Use a throwaway test account and test data, and set a short `retention-days`.
+
 ## Maestro Cloud
 
 Use it when macOS minutes or device variety are the bottleneck. It needs a Maestro Cloud plan,
-an API key and a project id stored as repository secrets.
+an API key and a project id stored as repository secrets. Every run uploads the app binary and the
+`.maestro/` folder to Maestro's servers, so ask the user first and upload a build with no production keys.
 
 ```yaml
 - uses: mobile-dev-inc/action-maestro-cloud@v3.1.0

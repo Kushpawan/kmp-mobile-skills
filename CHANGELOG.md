@@ -13,6 +13,23 @@ skill is a patch release, and renaming or removing a skill is a major release.
   with Calf, plus its file, camera, share, WebView and permission APIs. Includes a table that matches
   the Calf version to the project's Compose version, and marks the APIs that exist only in 1.0.0.
 
+### Fixed
+
+- `kmp-toolchain-upgrade`: `toolchain_report.py --fail-on` passed when it found no version catalog, so
+  nothing had been checked. It now exits 2 when no Kotlin version is found and names `--catalog`. It also
+  finds targets declared with a block (`iosX64 { }`), knows the Kotlin limit of SKIE 0.10.11 to 0.10.14,
+  and reports `androidTarget` under AGP 9 as a warning, not a blocker, when `gradle.properties` sets both
+  `android.builtInKotlin=false` and `android.newDsl=false`.
+- `mobile-security-review`: restored 48 search words that 0.2.0 dropped from the lens table, such as
+  `navDeepLink`, `WKNavigationDelegate` and `FileProtectionType.none`. The WKWebView allowlist advice now
+  covers `about:blank`, subframes and new windows.
+- `kmp-secure-storage`: the restore-credential cleaner clears both credential states even when one call fails.
+- `kmp-dependency-security`: the dependency submission example no longer runs pull request code with
+  `contents: write`. Adds advice to pin actions by commit SHA and images by digest.
+- `kmp-koin-di`: installing the Koin team's skills now needs the user's OK and a pinned release.
+- `kmp-maestro-e2e`: ask before uploading an app to Maestro Cloud, and use test data because CI artifacts
+  hold screenshots and logs.
+
 ## [0.2.1] - 2026-12-27
 
 Corrections only: advice that was wrong or out of date by 27 December 2026. No new skills.

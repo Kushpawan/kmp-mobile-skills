@@ -164,7 +164,10 @@ register the same custom scheme.
 - Return data with `WKScriptMessageHandlerWithReply` instead of building JavaScript strings for
   `evaluateJavaScript`, and run inspection scripts in a separate `WKContentWorld`.
 - Restrict navigation in `webView(_:decidePolicyFor:decisionHandler:)` to your own HTTPS origins;
-  open everything else in Safari.
+  open everything else in Safari. Allow `about:blank`, which WebKit can load by itself at
+  start-up. Check `navigationAction.targetFrame`: a subframe (`isMainFrame == false`) gets its own
+  allowlist and must never open Safari, and `nil` is a new window, so treat it like the main frame. After
+  a cancelled navigation, stop the loading indicator.
 - `isInspectable = true` only under `#if DEBUG`.
 
 ## 8. App extensions, keyboards and sharing

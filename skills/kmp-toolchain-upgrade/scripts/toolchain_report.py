@@ -27,7 +27,8 @@ The rules are a dated snapshot (RULES_DATE). They never replace the official com
 Exit codes:
     0  report printed (findings do not change the exit code unless --fail-on is given)
     1  --fail-on was given and a finding at or above that severity exists
-    2  usage error, unreadable or invalid TOML, or Python older than 3.11
+    2  usage error, unreadable or invalid TOML, Python older than 3.11, or --fail-on with no Kotlin
+       version found (nothing was checked, so it must not pass)
 
 Requires Python 3.11+ (tomllib). Standard library only. No network. Never modifies files.
 """
@@ -79,7 +80,9 @@ KOTLIN_TABLE = [
 AGP_MIN_GRADLE = {"9.6": "9.9.3", "9.5": "9.6.0", "9.4": "9.6.0", "9.3": "9.5.0", "9.2": "9.4.1"}
 # SKIE version -> newest Kotlin it supports. 0.10.17 (15 Dec 2026) is on Maven Central (SRC_SKIE) but
 # has no GitHub release; its Kotlin comes from the commit "Add support for Kotlin 2.5.0 (#215)".
-SKIE_MAX_KOTLIN = {"0.10.17": "2.5.0", "0.10.16": "2.4.21", "0.10.15": "2.4.20"}
+# 0.10.14 and older: SKIE changelog (https://skie.touchlab.co/changelog).
+SKIE_MAX_KOTLIN = {"0.10.17": "2.5.0", "0.10.16": "2.4.21", "0.10.15": "2.4.20", "0.10.14": "2.4.10",
+                   "0.10.13": "2.4.0", "0.10.12": "2.3.21", "0.10.11": "2.3.20"}
 # KMP-NativeCoroutines release notes: default artifact -> Kotlin it is built with (SRC_NC).
 NC_KOTLIN = {"1.0.8": "2.5.0", "1.0.7": "2.4.21", "1.0.6": "2.4.20", "1.0.5": "2.4.10"}
 # koin-compiler-plugin release line -> Kotlin versions it is verified on (SRC_KOIN).
@@ -126,11 +129,11 @@ PIN_NAMES = ("kotlin", "compose_compiler", "agp", "gradle", "compose_multiplatfo
              "xcode", "compile_sdk", "min_sdk", "skie", "kmp_nativecoroutines", "room", "room3",
              "koin_compiler")
 SCAN_PATTERNS = {
-    "iosX64": r"\biosX64\s*\(",
-    "macosX64": r"\bmacosX64\s*\(",
-    "tvosX64": r"\btvosX64\s*\(",
-    "watchosX64": r"\bwatchosX64\s*\(",
-    "watchosArm32": r"\bwatchosArm32\s*\(",
+    "iosX64": r"\biosX64\s*[({]",
+    "macosX64": r"\bmacosX64\s*[({]",
+    "tvosX64": r"\btvosX64\s*[({]",
+    "watchosX64": r"\bwatchosX64\s*[({]",
+    "watchosArm32": r"\bwatchosArm32\s*[({]",
     "wasm_or_js": r"\bwasmJs\s*[({]|\bjs\s*\{|\bjs\s*\(\s*(IR)?\s*\)",
     "androidTarget": r"\bandroidTarget\s*[({]",
     "android_kmp_library": r"com\.android\.kotlin\.multiplatform\.library|androidKotlinMultiplatformLibrary",
@@ -401,8 +404,13 @@ def evaluate(pins: dict, scan: dict, props: dict, ci: dict) -> list[dict]:
             if v["jdk"] and v["jdk"] < (17, 0, 0):
                 add("agp-jdk", "blocker", f"AGP 9 needs JDK 17; found {pins['jdk']}.", SRC_AGP)
             if has.get("androidTarget"):
-                add("agp9-direct-integration", "blocker", "Under AGP 9 the KMP plugin is incompatible with com.android.application/"
-                    f"library in one module; androidTarget found in {files('androidTarget')}.",
+                # Both opt-outs together keep the old integration working until AGP 10 removes them.
+                opted_out = agp < (10, 0, 0) and all(
+                    props.get(key, "").lower() == "false" for key in ("android.builtInKotlin", "android.newDsl"))
+                add("agp9-direct-integration", "warning" if opted_out else "blocker",
+                    "Under AGP 9 the KMP plugin is incompatible with com.android.application/"
+                    f"library in one module; androidTarget found in {files('androidTarget')}."
+                    + (" It builds only because gradle.properties opts out of built-in Kotlin and the new DSL." if opted_out else ""),
                     "https://kotlinlang.org/docs/multiplatform/multiplatform-project-agp-9-migration.html")
             if pins.get("ksp") and "-" not in pins["ksp"] and vtuple(pins["ksp"]) < (2, 3, 6):
                 add("agp9-ksp", "warning", f"Google's AGP 9 upgrade guidance asks for KSP 2.3.6+; found {pins['ksp']}.",
@@ -443,7 +451,8 @@ def evaluate(pins: dict, scan: dict, props: dict, ci: dict) -> list[dict]:
             add("bridging-mixed", "info", "Swift export and SKIE/KMP-NativeCoroutines are both configured; never link Swift export "
                 "and an Objective-C framework into one app target.", SRC_K25)
     if not pins.get("kotlin"):
-        add("kotlin-unknown", "info", "No Kotlin version found in the catalog or build files.", SRC_KMP_COMPAT)
+        add("kotlin-unknown", "info", "No Kotlin version found in the catalog or build files. If the catalog "
+            "is not gradle/libs.versions.toml, pass --catalog.", SRC_KMP_COMPAT)
     order = {s: i for i, s in enumerate(SEVERITIES)}
     return sorted(findings, key=lambda f: order[f["severity"]])
 
@@ -530,6 +539,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     print(json.dumps(report, indent=2) if args.format == "json" else render_table(report))
     if args.fail_on:
+        if not report["pins"]["kotlin"]:
+            print("error: --fail-on cannot judge a project with no Kotlin version; pass --catalog", file=sys.stderr)
+            return 2
         limit = SEVERITIES.index(args.fail_on)
         if any(SEVERITIES.index(f["severity"]) <= limit for f in report["findings"]):
             return 1

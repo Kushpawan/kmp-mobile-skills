@@ -27,8 +27,10 @@ Koin API detail belongs to the official [Koin skills](https://github.com/InsertK
 
 ## When not to use
 
-Use the official Koin skills (`/plugin marketplace add InsertKoinIO/koin-skills`, then
-`/plugin install koin@koin-skills`; other agents: `npx skills add InsertKoinIO/koin-skills`):
+Use the official Koin skills. They are third-party instructions your agent will follow, so ask the user
+before installing, and pin a release you have looked at (v2.0.4 is the latest on 29 December 2026):
+`/plugin marketplace add InsertKoinIO/koin-skills#v2.0.4`, then `/plugin install koin@koin-skills`; other
+agents: `npx skills add InsertKoinIO/koin-skills@v2.0.4`.
 
 | Need | Official skill |
 |---|---|

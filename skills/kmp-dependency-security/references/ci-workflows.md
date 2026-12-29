@@ -5,6 +5,11 @@ v5 (5.0.1), `google/osv-scanner-action` v2.7.1, gitleaks v8.30.1, CycloneDX Grad
 Checkout, setup-java and setup-gradle majors match `kmp-ci-github-actions`. Add these as separate
 workflow files next to the build workflow; do not merge them into it. Ask before adding any file.
 
+**Pin before you commit.** The examples use tags so they stay readable, but a tag can be moved to other
+code. Replace each `uses:` tag, including the reusable workflows, with the full commit SHA of that release
+and keep the tag as a comment (`uses: actions/checkout@<40-character sha>  # v7`). Pin container images by
+digest (`image@sha256:<digest>`). Dependabot's `github-actions` updates below keep SHA pins current.
+
 ## Contents
 
 1. [Dependabot configuration](#1-dependabot-configuration)
@@ -63,8 +68,12 @@ step 4).
 
 ## 2. Gradle dependency submission and PR review
 
-`.github/workflows/dependency-submission.yml` — submits the resolved Gradle graph so Dependabot can
-raise alerts:
+Submitting the graph needs `contents: write`, and resolving it runs the project's build scripts. Do not
+combine the two on a pull request: that would run unreviewed code with a token that can push. So the
+default branch submits directly, and a pull request only saves its graph for a second workflow.
+
+`.github/workflows/dependency-submission.yml` — submits the resolved Gradle graph of `main` so
+Dependabot can raise alerts:
 
 ```yaml
 name: Dependency submission
@@ -72,7 +81,6 @@ name: Dependency submission
 on:
   push:
     branches: [main]
-  pull_request:          # needed only for the dependency-review job below; remove for public repos with fork PRs
   workflow_dispatch:
 
 permissions:
@@ -95,6 +103,58 @@ jobs:
           # dependency-graph-exclude-configurations: '.*[Tt]est.*'
 ```
 
+The next three files are needed only for the pull request check.
+`.github/workflows/dependency-graph-pr.yml` — runs the PR's code with a read-only token:
+
+```yaml
+name: Save dependency graph
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  save-graph:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/dependency-submission@v6
+        with:
+          cache-provider: basic
+          dependency-graph: generate-and-upload
+```
+
+`.github/workflows/dependency-graph-submit.yml` — has the write token, and never checks out or runs PR code:
+
+```yaml
+name: Submit saved dependency graph
+
+on:
+  workflow_run:
+    workflows: ['Save dependency graph']   # must equal the name above
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  submit-graph:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: gradle/actions/dependency-submission@v6
+        with:
+          dependency-graph: download-and-submit
+```
+
 `.github/workflows/dependency-review.yml` — fails a PR that adds a vulnerable dependency:
 
 ```yaml
@@ -113,15 +173,15 @@ jobs:
       - uses: actions/dependency-review-action@v5
         with:
           fail-on-severity: high
-          # Wait for the Gradle graph from the submission workflow on the same PR.
+          # Wait for the PR's Gradle graph from the two workflows above.
           retry-on-snapshot-warnings: true
           retry-on-snapshot-warnings-timeout: 600
 ```
 
-- `contents: write` is not granted to workflows triggered by PRs from public forks. For public
-  repositories, use the two-workflow pattern in the
-  [dependency-submission docs](https://github.com/gradle/actions/blob/main/docs/dependency-submission.md)
-  (`dependency-graph: generate-and-upload`, then `download-and-submit` on `workflow_run`).
+- This is the two-workflow pattern from the
+  [dependency-submission docs](https://github.com/gradle/actions/blob/main/docs/dependency-submission.md).
+  It also works for PRs from public forks, which never get `contents: write`. A `workflow_run` workflow
+  runs only once its file is on the default branch, so the first PR that adds it is not checked.
 - The action resolves all configurations with a built-in task, on the runner's OS. Open
   *Insights → Dependency graph* after the first run and confirm the Apple-target (`ios*`) libraries
   appear. If they do not, run the job on the macOS runner the build workflow uses.

@@ -167,6 +167,19 @@ class ToolchainReportTest(unittest.TestCase):
         self.assertEqual(report["targets"]["macosX64"], [])
         self.assertEqual(report["targets"]["iosX64"], ["shared/build.gradle.kts"])
 
+    def test_should_findTarget_when_declaredWithConfigurationBlock(self) -> None:
+        self.project(ALIGNED, "9.6.0", "kotlin {\n    iosX64 {\n    }\n    macosX64 { }\n}\n")
+        targets = self.report()["targets"]
+        self.assertEqual(targets["iosX64"], ["shared/build.gradle.kts"])
+        self.assertEqual(targets["macosX64"], ["shared/build.gradle.kts"])
+
+    def test_should_warnNotBlockDirectIntegration_when_bothAgp9OptOutsSet(self) -> None:
+        both = "android.newDsl=false\nandroid.builtInKotlin=false\n"
+        self.project(ALIGNED, "9.6.0", LEGACY_SHARED_BUILD, both)
+        self.assertIn("agp9-direct-integration", self.ids(self.report(), "warning"))
+        self.project(ALIGNED, "9.6.0", LEGACY_SHARED_BUILD, "android.newDsl=false\n")
+        self.assertIn("agp9-direct-integration", self.ids(self.report(), "blocker"))
+
     def test_should_flagAgp10Readiness_when_optOutFlagsAndLegacyVariantApi(self) -> None:
         build = MODERN_SHARED_BUILD + "\nandroid.libraryVariants.all { }\n"
         self.project(ALIGNED, "9.6.0", build, "android.newDsl=false\nandroid.builtInKotlin=false\n")
@@ -208,6 +221,9 @@ class ToolchainReportTest(unittest.TestCase):
     def test_should_blockSkie_when_pinnedReleaseStopsBelowProjectKotlin(self) -> None:
         for version in ("0.10.16", "0.10.9"):  # listed, and older than every listed release
             self.assertIn("skie-kotlin", self.bridging_ids("2.5.0", "skie", version, "blocker"))
+        for kotlin, version in (("2.3.21", "0.10.11"), ("2.4.0", "0.10.12"), ("2.4.10", "0.10.13"), ("2.4.20", "0.10.14")):
+            self.assertIn("skie-kotlin", self.bridging_ids(kotlin, "skie", version, "blocker"))
+            self.assertNotIn("skie-kotlin", self.bridging_ids("2.3.20", "skie", version, "blocker"))
 
     def test_should_reportSkieUnknownNotBlocked_when_releaseNewerThanTable(self) -> None:
         self.assertNotIn("skie-kotlin", self.bridging_ids("2.5.20", "skie", "0.10.99", "blocker"))
@@ -251,6 +267,14 @@ class ToolchainReportTest(unittest.TestCase):
         self.project(DECEMBER_JUMP, "9.4.1", LEGACY_SHARED_BUILD)
         code, _, _ = self.run_main("--fail-on", "blocker")
         self.assertEqual(code, 1)
+
+    def test_should_exitTwo_when_failOnAndNoKotlinVersionFound(self) -> None:
+        self.write("versioncatalog/libs.versions.toml", ALIGNED)  # not the default catalog path
+        code, _, err = self.run_main("--fail-on", "blocker")
+        self.assertEqual(code, 2)
+        self.assertIn("--catalog", err)
+        catalog = str(self.root / "versioncatalog/libs.versions.toml")
+        self.assertEqual(self.run_main("--fail-on", "blocker", "--catalog", catalog)[0], 0)
 
     def test_should_exitTwo_when_explicitCatalogMissing(self) -> None:
         code, out, err = self.run_main("--catalog", str(self.root / "missing.toml"))

@@ -205,7 +205,8 @@ tools: [references/ci-and-mcp.md](references/ci-and-mcp.md#maestro-mcp-server).
 
 ### 6. Run in CI
 
-Two options. Pick one per project and say which:
+Two options. Pick one per project and say which. Maestro Cloud uploads the app binary and the flows to a
+third party: ask the user before the first upload, including the MCP `run_on_cloud` tool.
 
 | | Self-hosted (GitHub Actions) | Maestro Cloud |
 |---|---|---|
