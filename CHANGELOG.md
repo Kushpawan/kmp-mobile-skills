@@ -7,6 +7,10 @@ skill is a patch release, and renaming or removing a skill is a major release.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
+One new skill, and fixes found when a downstream project reviewed 0.2.1.
+
 ### Added
 
 - `compose-multiplatform-calf`: native-looking iOS controls, bars and dialogs from shared Compose code
